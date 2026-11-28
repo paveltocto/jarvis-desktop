@@ -90,6 +90,8 @@ pub enum Capability {
     RevealInFileManager,
     PrivacySettings,
     Trash,
+    MouseKeyboard,
+    ScreenCapture,
 }
 
 /// Summary of the running platform, sent to the frontend.
@@ -116,12 +118,91 @@ pub struct WindowInfo {
     pub title: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum WindowAction {
     Focus,
     Minimize,
     Maximize,
     Close,
+}
+
+/// The application receiving keyboard input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrontApp {
+    pub pid: u32,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MouseButton {
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Modifier {
+    Command,
+    Control,
+    Alt,
+    Shift,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyName {
+    Char(char),
+    Return,
+    Tab,
+    Escape,
+    Space,
+    Backspace,
+    Delete,
+    Up,
+    Down,
+    Left,
+    Right,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+}
+
+/// One mouse or keyboard action. Coordinates are in logical points on the
+/// desktop, with the origin at the top left of the main display.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InputAction {
+    Click {
+        x: i32,
+        y: i32,
+        button: MouseButton,
+        count: u8,
+    },
+    Move {
+        x: i32,
+        y: i32,
+    },
+    /// Positive values scroll right and down.
+    Scroll {
+        horizontal: i32,
+        vertical: i32,
+    },
+    TypeText(String),
+    KeyCombo {
+        modifiers: Vec<Modifier>,
+        key: KeyName,
+    },
+}
+
+/// A screenshot of one display.
+pub struct ScreenImage {
+    pub image: image::RgbaImage,
+    /// Position and size of the display in logical points. The image is
+    /// larger than this on high-density displays.
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
 }
 
 /// System privacy panes the app may need to send the user to.
@@ -191,8 +272,29 @@ pub trait Platform: Send + Sync {
     fn set_muted(&self, _muted: bool) -> Result<()> {
         unsupported("volume")
     }
-    fn set_brightness(&self, _percent: u8) -> Result<()> {
+    /// Raises (positive) or lowers (negative) the brightness by key presses.
+    /// Must run on the main thread.
+    fn change_brightness(&self, _steps: i8) -> Result<()> {
         unsupported("brightness")
+    }
+    /// Fails when the user has not allowed controlling the mouse and keyboard.
+    fn ensure_input_access(&self) -> Result<()> {
+        unsupported("mouse_keyboard")
+    }
+    /// Must run on the main thread.
+    fn send_input(&self, _action: &InputAction) -> Result<()> {
+        unsupported("mouse_keyboard")
+    }
+    fn frontmost_app(&self) -> Result<FrontApp> {
+        unsupported("windows")
+    }
+    fn activate_app(&self, _pid: u32) -> Result<()> {
+        unsupported("windows")
+    }
+    /// Captures a display; `0` is the main one. Fails without permission,
+    /// instead of returning a picture without the other apps' windows.
+    fn capture_screen(&self, _monitor: usize) -> Result<ScreenImage> {
+        unsupported("screen_capture")
     }
     fn open_app(&self, _name: &str) -> Result<()> {
         unsupported("open_app")
@@ -206,7 +308,8 @@ pub trait Platform: Send + Sync {
     fn window_action(&self, _id: u64, _action: WindowAction) -> Result<()> {
         unsupported("windows")
     }
-    /// Runs a UI automation script (AppleScript/JXA on macOS, UI Automation on Windows).
+    /// Runs a UI automation script (AppleScript on macOS, UI Automation on
+    /// Windows). A script can do anything the user can: ask them first.
     fn ui_script(&self, _script: &str) -> Result<String> {
         unsupported("ui_scripting")
     }
@@ -214,6 +317,7 @@ pub trait Platform: Send + Sync {
     fn move_to_trash(&self, _path: &Path) -> Result<()> {
         unsupported("trash")
     }
+    /// Runs a shell command in the home folder. Ask the user first.
     fn run_shell(&self, _command: &str) -> Result<ShellOutput> {
         unsupported("shell")
     }

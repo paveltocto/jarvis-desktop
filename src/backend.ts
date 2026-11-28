@@ -9,6 +9,9 @@ import type { ServiceSecret } from "./settings/services";
 import type {
   AccountsApi,
   BrowserRequest,
+  CaptureOptions,
+  ComputerApi,
+  ScreenShot,
   FilesApi,
   GoogleAccount,
   ProcessSort,
@@ -49,6 +52,24 @@ export const system = {
   openPrivacySettings: (pane: PrivacyPane) => invoke<undefined>("open_privacy_settings", { pane }),
   stats: (sort: ProcessSort, processCount: number) =>
     invoke<SystemStats>("system_stats", { sort, processCount }),
+};
+
+export const computer: ComputerApi = {
+  setting: (setting) => invoke<number | null>("computer_setting", { setting }),
+  listApps: () => invoke("list_apps"),
+  listWindows: () => invoke("list_windows"),
+  windowAction: (id, action) => invoke<undefined>("window_action", { id, action }),
+  input: (request, open) => invoke<string>("input_perform", { request, open: open ?? null }),
+  runScript: (script) => invoke<string>("ui_script_run", { script }),
+  runShell: (command) => invoke("shell_run", { command }),
+  whatsapp: (phone, text) => invoke<boolean>("whatsapp_send", { phone, text }),
+};
+
+export const screen = {
+  capture: ({ monitor, hideSelf, maxWidth }: CaptureOptions) =>
+    invoke<ScreenShot>("screen_capture", { monitor, hideSelf, maxWidth }),
+  /** Starts or stops the Rust timer; resolves with the interval in use. */
+  setGuardian: (seconds: number | null) => invoke<number | null>("guardian_set", { seconds }),
 };
 
 export const web = {
@@ -133,6 +154,8 @@ export const reminders: ReminderApi = {
 };
 
 export const events = {
+  guardianTick: (handler: () => void): Promise<UnlistenFn> =>
+    listen("guardian:tick", () => handler()),
   telegramMessage: (handler: (text: string) => void): Promise<UnlistenFn> =>
     listen<string>("telegram:message", (event) => handler(event.payload)),
   ruleDue: (handler: (due: { id: string; nextRunAtMs: number }) => void): Promise<UnlistenFn> =>

@@ -45,7 +45,7 @@ async function discord(ctx: ToolContext, message: string) {
 export const unifiedCommunications: ToolDefinition = {
   name: "unified_communications",
   description:
-    "Sends a message. 'telegram' goes to the user's own Telegram chat and 'discord' to their configured channel (neither can message other people); both ask the user to confirm first. 'email' only opens a draft in the default mail app, which the user sends themselves; use gmail_control to send from Gmail. WhatsApp is not available yet.",
+    "Sends a message. 'telegram' goes to the user's own Telegram chat and 'discord' to their configured channel (neither can message other people); both ask the user to confirm first. 'email' only opens a draft in the default mail app, which the user sends themselves; use gmail_control to send from Gmail. For WhatsApp use the whatsapp tool.",
   parameters: {
     type: "object",
     properties: {

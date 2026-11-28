@@ -133,8 +133,8 @@ Out of scope for v1: reading system notifications (macOS has no public API for i
 | **1. Proof of concept**           | Transparent orb window, tray, global shortcut, microphone in Rust → Gemini Live → playback, "Hey JARVIS", permissions onboarding, `open_app`, `weather_report`. **Measure RAM, CPU and voice latency on a real Mac** | 3–5 days    | **Code done**: awaiting test on a Mac           |
 | **2. Core**                       | Memory, protocols, profile, goals, reminders, scheduler, real rules engine, settings, voices, widgets, import of legacy `config/api_keys.json` into the Keychain                                                     | 1–1.5 weeks | **In progress**: see section 10                 |
 | **3. Platform-independent tools** | Weather, YouTube, Spotify, web search, files and organizer, documents, Telegram, OpenRouter/DeepSeek, browser (`chromiumoxide`), Gmail, Calendar, morning brief                                                      | 1 week      | **Code done**: awaiting test with real accounts |
-| **4. macOS integration**          | Everything in section 5                                                                                                                                                                                              | 1.5 weeks   |                                                 |
-| **5. Vision and gestures**        | `screen_vision`, `vision_guardian`, `visual_click` (OCR), camera, MediaPipe gestures                                                                                                                                 | 1 week      |                                                 |
+| **4. macOS integration**          | Everything in section 5                                                                                                                                                                                              | 1.5 weeks   | **Code done**: awaiting test on a Mac           |
+| **5. Vision and gestures**        | `screen_vision`, `vision_guardian`, `visual_click` (OCR), camera, MediaPipe gestures                                                                                                                                 | 1 week      | **Code done**: awaiting test on a Mac           |
 | **6. Safe self-programming**      | `auto_programmer`, `tool_creator`, `self_edit` generate JavaScript that runs in `rquickjs`, with a restricted capability API and user confirmation                                                                   | 1 week      |                                                 |
 | **7. macOS distribution**         | Universal `.dmg`, code signing and notarization (Apple Developer account), Info.plist, auto-updates                                                                                                                  | 2–3 days    |                                                 |
 | **8. Windows**                    | `platform/windows.rs` (PowerShell, UI Automation, `enigo`), MSI/NSIS installer, Insert as default shortcut, UI testing on WebView2                                                                                   | 1.5–2 weeks |                                                 |
@@ -236,3 +236,33 @@ Known limitations:
 - The wake-word, voice and `googleSearch` combination has not been checked against the live API.
 - `system_monitor` does not report the battery. Moving files to the Trash is implemented on macOS only.
 - The Rust build on Windows has not been checked with the new dependencies; CI will show it.
+
+## 12. Phase 4 notes
+
+New tools: `computer_settings`, `list_apps`, `window_control`, `computer_control`, `app_macro`, `native_ui`, `terminal_agent` and `whatsapp`.
+
+- **Confirmation lives in Rust.** An AppleScript can run shell commands, and typing into a terminal runs them too. So input, scripts, commands, WhatsApp and closing a window are confirmed in a native dialog that Rust opens (`with_consent` in `commands.rs`), as file changes are. The webview cannot skip it, and the model gets the real result.
+- **The dialog lock is held until the allowed action ends**, so an allowed key press can never answer the next dialog.
+- **Review limits** (`automation.rs`): what the user must read is at most 1000 characters and 20 lines, without control or invisible characters.
+- **Input never reaches JARVIS**: its window is hidden while input is sent, and keys are sent only if the app named in the dialog is in front.
+- What was allowed is appended to `actions.log` in the app data folder.
+- These tools cannot be run by rules or from Telegram.
+- AppleScript written by the app is fixed text; values are passed as arguments.
+
+Differences from the plan: windows are listed with `xcap` (no `x-win`), and brightness moves in key steps, because setting a percentage needs private APIs.
+
+Verified on a Mac with automated tests only: AppleScript argument passing, the app list, and the time and output limits of commands. Everything that needs a permission is listed in [TESTING_ON_MAC.md](TESTING_ON_MAC.md).
+
+## 13. Phase 5 notes
+
+New tools: `screen_vision` (also replaces `screen_process`), `visual_click`, `vision_guardian` and `camera_bus`.
+
+- **Pictures**: Rust captures the screen (`screen_capture`) and fails without the Screen Recording permission. Questions about a picture go to a separate Gemini `generateContent` call (`src/vision/describe.ts`), not into the Live session.
+- **`visual_click`**: `tesseract.js` reads the screenshot on the computer; the match is converted from picture pixels to screen points. With several matches it clicks none until told which.
+- **`vision_guardian`**: the timer is in Rust (`services/guardian.rs`). It is never persisted. It turns itself off after three failures in a row.
+- **Camera and gestures**: `getUserMedia` and MediaPipe in the webview, only after confirmation. Gestures can start or end a conversation (wake-word mode) and mute; none confirms anything. macOS slows them while the window is hidden.
+- **Assets**: `scripts/vision-assets.mjs` copies the OCR and MediaPipe runtimes into `public/vendor/` (about 30 MB, plus the 8 MB gesture model), so nothing is loaded from a CDN.
+- **CSP**: `script-src` gained `'wasm-unsafe-eval'`, and `worker-src 'self'` was added. No new network destinations.
+- **Privacy and prompt injection**: screen and camera pictures are sent to Google. Text on screen can try to instruct the model; the vision call is told to report it, not follow it, and actions still need confirmation. `screen_vision` and `check_now` do not ask first, so the limitation about reading in section 11 applies to them.
+
+Verified in headless Chrome with the app's CSP: OCR read an English and Spanish test picture, and MediaPipe loaded the gesture model and processed a frame, without violations. WKWebView, the camera and real gestures are not verified.

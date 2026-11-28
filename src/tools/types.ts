@@ -170,6 +170,125 @@ export interface WidgetsApi {
   setVisible(id: string, visible: boolean): Promise<void>;
 }
 
+/** Mirrors `commands::ComputerSetting`. */
+export type ComputerSetting =
+  | { type: "get_volume" }
+  | { type: "set_volume"; percent: number }
+  | { type: "set_muted"; muted: boolean }
+  | { type: "brightness"; steps: number }
+  | { type: "do_not_disturb"; enabled: boolean }
+  | { type: "low_power"; enabled: boolean };
+
+/** Mirrors `automation::InputRequest`. */
+export type InputRequest =
+  | {
+      type: "click";
+      x: number;
+      y: number;
+      button: "left" | "right";
+      count: 1 | 2;
+      /** What is at that position, shown to the user. */
+      target?: string;
+    }
+  | { type: "move"; x: number; y: number }
+  | { type: "scroll"; horizontal: number; vertical: number }
+  | { type: "type"; text: string }
+  | { type: "keys"; keys: string };
+
+export type WindowAction = "focus" | "minimize" | "maximize" | "close";
+
+export interface WindowInfo {
+  id: number;
+  appName: string;
+  title: string;
+}
+
+export interface ShellOutput {
+  status: number;
+  stdout: string;
+  stderr: string;
+}
+
+/**
+ * Controlling the computer (`commands.rs`). Input, scripts, commands, WhatsApp
+ * and closing a window ask the user in a native dialog that Rust opens, and
+ * reject when they decline.
+ */
+export interface ComputerApi {
+  /** Resolves with the volume for `get_volume`, otherwise `null`. */
+  setting(setting: ComputerSetting): Promise<number | null>;
+  listApps(): Promise<{ name: string; path: string }[]>;
+  listWindows(): Promise<WindowInfo[]>;
+  windowAction(id: number, action: WindowAction): Promise<void>;
+  /** `open` names an app to bring to the front first. Resolves with what was done. */
+  input(request: InputRequest, open?: string): Promise<string>;
+  runScript(script: string): Promise<string>;
+  runShell(command: string): Promise<ShellOutput>;
+  /** `false`: the draft is open in WhatsApp but was not sent. */
+  whatsapp(phone: string, text: string): Promise<boolean>;
+}
+
+/** Mirrors `automation::ScreenShot`. */
+export interface ScreenShot {
+  jpegBase64: string;
+  imageWidth: number;
+  imageHeight: number;
+  /** The display in logical points, where clicks happen. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface CaptureOptions {
+  /** 0 is the main display. */
+  monitor: number;
+  /** Keeps the JARVIS window out of the picture. */
+  hideSelf: boolean;
+  maxWidth: number;
+}
+
+/** A line of text found in a picture, with the box of each word in pixels. */
+export interface TextLine {
+  words: { text: string; x0: number; y0: number; x1: number; y1: number }[];
+}
+
+export interface GuardianStatus {
+  /** Seconds between looks, or `null` when off. */
+  intervalSeconds: number | null;
+  lastFinding: string | null;
+}
+
+export interface GuardianApi {
+  status(): GuardianStatus;
+  /** Ask the user first. */
+  enable(seconds: number): Promise<number>;
+  disable(): Promise<void>;
+  /** Looks once. Resolves with the finding, or `null` when there is nothing to report. */
+  checkNow(): Promise<string | null>;
+  setInterval(seconds: number): Promise<number>;
+}
+
+export interface CameraApi {
+  status(): { on: boolean; gestures: boolean };
+  /** Ask the user first. */
+  start(options: { gestures: boolean }): Promise<void>;
+  stop(): Promise<void>;
+  stopGestures(): void;
+  /** The current picture as base64 JPEG. Rejects while the camera is off. */
+  frame(): Promise<string>;
+}
+
+export interface VisionApi {
+  capture(options: CaptureOptions): Promise<ScreenShot>;
+  /** Asks the vision model about a picture. */
+  describe(jpegBase64: string, question: string): Promise<string>;
+  /** Reads the text in a picture on this computer. */
+  readText(jpegBase64: string): Promise<TextLine[]>;
+  guardian: GuardianApi;
+  camera: CameraApi;
+}
+
 /** Runtime information and services passed to every tool. */
 export interface ToolContext {
   os: Os;
@@ -177,6 +296,8 @@ export interface ToolContext {
   now: () => Date;
   fetch: typeof fetch;
   system: SystemApi;
+  computer: ComputerApi;
+  vision: VisionApi;
   store: DocumentStore;
   reminders: ReminderApi;
   app: AppApi;

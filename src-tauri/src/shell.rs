@@ -77,6 +77,19 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Marks the menu bar icon while JARVIS is watching the screen, so it is
+/// visible even with the window hidden.
+pub fn set_watching(app: &AppHandle, watching: bool) {
+    if let Some(tray) = app.tray_by_id("main") {
+        let _ = tray.set_title(Some(if watching { "👁" } else { "" }));
+        let _ = tray.set_tooltip(Some(if watching {
+            "JARVIS is watching your screen"
+        } else {
+            "JARVIS"
+        }));
+    }
+}
+
 /// The voice shortcut currently registered by JARVIS, if any.
 #[derive(Default)]
 pub struct VoiceShortcut(Mutex<Option<Shortcut>>);

@@ -16,7 +16,9 @@ export type Capability =
   | "power_mode"
   | "reveal_in_file_manager"
   | "privacy_settings"
-  | "trash";
+  | "trash"
+  | "mouse_keyboard"
+  | "screen_capture";
 
 /** Mirrors `platform::PlatformInfo`. */
 export interface PlatformInfo {
