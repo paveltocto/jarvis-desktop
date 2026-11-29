@@ -4,6 +4,8 @@ Audit of commit `ee4cfbd`, 2026-11-29. It is read-only: no source, configuration
 
 **Method:** static reading of the entry points and their dependencies, searches over the source, license metadata, and the automated checks. The app was not started.
 
+The plan being audited is [AIP_PHASED_PLAN.md](../../AIP_PHASED_PLAN.md).
+
 | Task | Document                                                 |
 | ---- | -------------------------------------------------------- |
 | 0.1  | [tool-contracts.md](tool-contracts.md)                   |
@@ -69,5 +71,4 @@ Severity reflects impact if the described path is taken. All come from static an
 - Say whether F-04 is a code defect or a documentation defect.
 - Confirm the benchmark hardware (F-15).
 - Decide whether commercial distribution is intended (F-10).
-- `docs/AIP_PHASED_PLAN.md` stays untracked, as requested. While it does, local `pnpm check` fails at `format:check` ([baseline.md](baseline.md#automated-checks)).
 - Add the AIP v1.0 HTML if the matrix should also be checked against it.

@@ -1,295 +1,308 @@
-# Plan de Implementación por Fases — JARVIS Desktop (AIP v1.0)
+# Phased Implementation Plan — JARVIS Desktop (AIP v1.0)
 
-| Campo | Valor |
-| --- | --- |
-| **Documento** | Plan de Tareas por Fases — Evolución de Arquitectura JARVIS Desktop |
-| **Fuente base** | Architecture Improvement Plan (AIP) v1.0 (29 de noviembre de 2026) |
-| **Stack declarado** | Tauri v2 · Rust · TypeScript · macOS primero |
-| **Principio rector** | El *Agent Runtime* controla el ciclo de vida; el LLM propone; las políticas deterministas autorizan; las herramientas ejecutan. |
-| **Alcance** | Documento de planificación técnica y seguimiento por fases. Las rutas de módulos mencionadas son propuestas ilustrativas sujetas a validación en la Fase 0. |
-
----
-
-## 1. Resumen Ejecutivo y Diagnóstico (El "Porqué" Global)
-
-JARVIS Desktop ya posee una base sólida (Tauri v2, Rust, TypeScript, 42 herramientas registradas, *wake word* local con `openWakeWord`, control de macOS, QuickJS y ventana holográfica). La limitación estructural actual no es la falta de herramientas, sino **la ausencia de un núcleo propio que gobierne la planificación, ejecución persistente, evaluación y recuperación**.
-
-### Problemas estructurales detectados en el AIP
-
-| ID | Hallazgo | Impacto |
-| --- | --- | --- |
-| **D-01** | El modelo (Gemini Live) concentra intención, planificación, selección de tools y evaluación informal. | Alto acoplamiento al proveedor; difícil sustituir Gemini sin rehacer flujos. |
-| **D-02** | `agent_task` almacena pendientes pero no ejecuta ni persiste un plan multi-paso. | No existe autonomía persistente de tareas. |
-| **D-03** | Gemini Live, Telegram Agent y Rules Engine siguen caminos de ejecución distintos. | Políticas, contexto, logs y recuperación divergen entre canales. |
-| **D-04** | No existe `Evaluator` general ni `Recovery Manager`. | El `success` técnico de una tool puede no equivaler al efecto real. |
-| **D-05** | Persistencia distribuida en archivos JSON. | Difícil garantizar transacciones, integridad referencial y checkpoints. |
-| **D-06** | Capturas y datos pueden salir a proveedores externos sin consentimiento por operación. | Riesgo de privacidad y exfiltración. |
-| **D-07** | QuickJS tiene limitación para detener un hilo bloqueado. | Riesgo de consumo indefinido de CPU y cancelación incompleta. |
-| **D-08** | Visión/cámara dependen de Gemini y falta validación en hardware real. | No cumple aún un modo *local-first* integral validado. |
-| **D-09** | No se documenta un Event Bus o Context Provider basado en eventos. | El contexto puede depender de consultas puntuales. |
-| **D-10** | No existe control central de autonomía por canal, alcance y presupuesto. | Difícil limitar y auditar la autonomía de manera uniforme. |
-
-### Estrategia de evolución
-
-* **Conservar:** Tauri v2, Rust, TypeScript, `openWakeWord`/tract, `ToolRegistry`, herramientas builtin, servicios macOS, Keychain y HUD.
-* **Evolucionar:** `VoiceController`, `ToolContext`, `ToolRegistry`, Rules Engine, `agent_task`, `actions.log`, sandbox QuickJS.
-* **Reemplazar gradualmente:** Gemini Live como motor principal; loop independiente de Telegram; persistencia JSON en dominios transaccionales.
-* **Posponer:** Multi-agente complejo, base de datos vectorial, múltiples modelos residentes simultáneos, auto-modificación de código fuente.
+| Field                 | Value                                                                                                                                    |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Document**          | Phased Task Plan — JARVIS Desktop Architecture Evolution                                                                                 |
+| **Source**            | Architecture Improvement Plan (AIP) v1.0 (29 November 2026)                                                                              |
+| **Declared stack**    | Tauri v2 · Rust · TypeScript · macOS first                                                                                               |
+| **Guiding principle** | The _Agent Runtime_ controls the lifecycle; the LLM proposes; deterministic policies authorize; tools execute.                           |
+| **Scope**             | Technical planning and phase tracking document. The module paths mentioned are illustrative proposals, subject to validation in Phase 0. |
 
 ---
 
-## 2. Roadmap y Gates de Salida
+## 1. Executive Summary and Diagnosis (The Overall "Why")
 
-| Tramo | Fases | Gate de salida |
-| --- | --- | --- |
-| **Fundación** | 0–2 | Código auditado; proveedor LLM intercambiable; orquestador controla el flujo. |
-| **Autonomía segura** | 3–4 | Tareas persistentes y políticas deterministas aplicadas a todas las invocaciones. |
-| **Confiabilidad** | 5–6 | SQLite/checkpoints transaccionales; evaluación de efectos y recuperación verificables. |
-| **Unificación** | 7 | Voz, Telegram, Scheduler y Rules comparten el runtime común. |
-| **Local-first** | 8 | Pipeline local (STT/TTS/visión) validado en hardware real; cero fallback externo silencioso. |
-| **Madurez** | 9–10 | Eventos, observabilidad completa y autonomía limitada medible con *kill switch*. |
+JARVIS Desktop already has a solid base (Tauri v2, Rust, TypeScript, 42 registered tools, a local _wake word_ with `openWakeWord`, macOS control, QuickJS and a hologram window). The current structural limitation is not a lack of tools, but **the absence of an owned core that governs planning, persistent execution, evaluation and recovery**.
 
----
+### Structural problems identified in the AIP
 
-## 3. Plan Detallado de Tareas por Fases
+| ID       | Finding                                                                                        | Impact                                                                           |
+| -------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| **D-01** | The model (Gemini Live) concentrates intent, planning, tool selection and informal evaluation. | Tight coupling to the provider; hard to replace Gemini without rebuilding flows. |
+| **D-02** | `agent_task` stores to-do items but neither runs nor persists a multi-step plan.               | There is no persistent task autonomy.                                            |
+| **D-03** | Gemini Live, the Telegram Agent and the Rules Engine follow different execution paths.         | Policies, context, logs and recovery diverge between channels.                   |
+| **D-04** | There is no general `Evaluator` or `Recovery Manager`.                                         | A tool's technical `success` may not match the real effect.                      |
+| **D-05** | Persistence is spread over JSON files.                                                         | Hard to guarantee transactions, referential integrity and checkpoints.           |
+| **D-06** | Captures and data can go to external providers without per-operation consent.                  | Privacy and exfiltration risk.                                                   |
+| **D-07** | QuickJS has a limitation when stopping a blocked thread.                                       | Risk of unbounded CPU use and incomplete cancellation.                           |
+| **D-08** | Vision and camera depend on Gemini, and validation on real hardware is missing.                | A validated, end-to-end _local-first_ mode is not yet met.                       |
+| **D-09** | No Event Bus or event-based Context Provider is documented.                                    | Context may depend on one-off queries.                                           |
+| **D-10** | There is no central control of autonomy by channel, scope and budget.                          | Hard to limit and audit autonomy uniformly.                                      |
 
-### Fase 0 — Auditoría técnica y línea base
+### Evolution strategy
 
-* **Objetivo:** Confirmar qué existe realmente en el código, qué está probado en hardware y cuáles son los límites reales antes de introducir cambios.
-* **¿Por qué este cambio?** El documento fuente marca fases como «implementadas» pero advierte que falta validarlas en un Mac real y con cuentas reales. Además, hay restricciones legales (ej. modelo *Hey JARVIS* bajo licencia `CC BY-NC-SA 4.0` no comercial) y rutas de egress que deben inventariarse antes de refactorizar para no romper flujos ni asumir garantías inexistentes.
-
-#### Tareas paso a paso
-- [ ] **0.1** Inspeccionar `VoiceController`, `ToolRegistry`, `ToolContext` y el contrato real de entrada/salida de las 42 herramientas.
-- [ ] **0.2** Trazar los caminos de ejecución independientes actuales: Gemini Live, Telegram Agent y Rules Engine.
-- [ ] **0.3** Revisar el ciclo de vida actual de `agent_task`, `Scheduler` y la persistencia en archivos JSON.
-- [ ] **0.4** Auditar permisos, diálogos nativos de confirmación, `openrouter_agent`, captura de pantalla, cámara, apertura de URLs, Keychain y sandbox QuickJS.
-- [ ] **0.5** Ejecutar `build`, `lint`, tests automatizados existentes y *smoke tests* manuales en Mac (voz, tools, Telegram, Scheduler, QuickJS, cámara/pantalla), registrando explícitamente lo que no pueda probarse.
-- [ ] **0.6** Crear inventario de dependencias externas, secretos, licencias (incluyendo *Hey JARVIS*) y capacidades nativas de macOS.
-- [ ] **0.7** Construir la **Matriz HTML vs. Código vs. Pruebas** documentando discrepancias como hallazgos (mantener esta fase *read-only*, sin correcciones silenciosas).
-
-* **Dependencias:** Acceso al repositorio, entorno macOS y cuentas de prueba para integraciones.
-* **Criterios de aceptación (Gate):** Matriz disponible; todos los puntos de entrada y rutas de tools documentados; riesgos de seguridad/egress inventariados; línea base de build y pruebas conocida.
+- **Keep:** Tauri v2, Rust, TypeScript, `openWakeWord`/tract, `ToolRegistry`, builtin tools, macOS services, Keychain and HUD.
+- **Evolve:** `VoiceController`, `ToolContext`, `ToolRegistry`, Rules Engine, `agent_task`, `actions.log`, QuickJS sandbox.
+- **Replace gradually:** Gemini Live as the main engine; the separate Telegram loop; JSON persistence in transactional domains.
+- **Postpone:** Complex multi-agent setups, a vector database, several resident models at once, self-modification of source code.
 
 ---
 
-### Fase 1 — LLM Provider y transición controlada a Ollama
+## 2. Roadmap and Exit Gates
 
-* **Objetivo:** Desacoplar la aplicación del proveedor de inferencia e integrar Ollama como primer proveedor local sin alterar todavía todos los flujos de ejecución.
-* **¿Por qué este cambio?** Resuelve el alto acoplamiento con Gemini (**D-01**) y habilita la ruta *local-first*. Permite cambiar de modelo o proveedor mediante configuración y garantiza elegir el modelo local mediante un benchmark objetivo en el Mac M3 de 24 GB en lugar de hacerlo por intuición.
-
-#### Tareas paso a paso
-- [ ] **1.1** Definir tipos comunes agnósticos al proveedor: `request`, `response`, `stream`, `structured_output`, `tool_call` y `provider_health` (ADR-003).
-- [ ] **1.2** Implementar la interfaz `LLMProvider` y `ProviderFactory`, manteniendo los adaptadores específicos fuera de los módulos de dominio.
-- [ ] **1.3** Implementar `OllamaProvider` contra la API local, soportando streaming, timeouts, cancelación y manejo de errores.
-- [ ] **1.4** Encapsular Gemini en un adaptador temporal detrás de `LLMProvider` (eliminando llamadas directas dispersas).
-- [ ] **1.5** Separar explícitamente el proveedor de texto/razonamiento de los proveedores de STT, TTS y visión.
-- [ ] **1.6** Implementar modos de configuración `Local Only`, `Hybrid` y `Cloud`; asegurar que `Local Only` bloquee estrictamente cualquier fallback a la nube.
-- [ ] **1.7** Construir y ejecutar un **benchmark de 30–50 casos** en Mac M3 (24 GB) evaluando español latinoamericano, *tool calling*, JSON válido, planificación, latencia, tokens/s y RAM unificada junto al resto de la app (ADR-001).
-
-* **Dependencias:** Fase 0 completa; Ollama instalado y modelos descargados.
-* **Pruebas mínimas:** Contrato de provider; streaming/cancelación; JSON schema; timeout y proveedor caído; benchmark 30–50 casos; prueba negativa de red para `Local Only`.
-* **Criterios de aceptación (Gate):** Módulos de dominio consumen `LLMProvider` sin SDKs directos; cambio de proveedor por configuración; `Local Only` sin tráfico externo; modelo local seleccionado con métricas documentadas.
+| Stage             | Phases | Exit gate                                                                                  |
+| ----------------- | ------ | ------------------------------------------------------------------------------------------ |
+| **Foundation**    | 0–2    | Code audited; interchangeable LLM provider; the orchestrator controls the flow.            |
+| **Safe autonomy** | 3–4    | Persistent tasks and deterministic policies applied to every invocation.                   |
+| **Reliability**   | 5–6    | Transactional SQLite and checkpoints; verifiable effect evaluation and recovery.           |
+| **Unification**   | 7      | Voice, Telegram, Scheduler and Rules share the common runtime.                             |
+| **Local-first**   | 8      | Local pipeline (STT, TTS, vision) validated on real hardware; no silent external fallback. |
+| **Maturity**      | 9–10   | Events, full observability and measurable limited autonomy with a _kill switch_.           |
 
 ---
 
-### Fase 2 — Agent Orchestrator y Context Builder
+## 3. Detailed Task Plan by Phase
 
-* **Objetivo:** Trasladar el control del flujo de ejecución desde Gemini al código propio de JARVIS.
-* **¿Por qué este cambio?** Corrige **D-01** y sienta las bases de **D-09**. Impide que el LLM invoque herramientas directamente o consuma contexto ilimitado, imponiendo un ciclo determinista con límites de iteraciones, tokens y duración.
+### Phase 0 — Technical audit and baseline
 
-#### Tareas paso a paso
-- [ ] **2.1** Definir los contratos `AgentRequest`, `AgentContext`, `AgentResponse` y `ExecutionMode` con `correlation_id`.
-- [ ] **2.2** Crear `AgentOrchestrator` con un ciclo acotado: *recibir → construir contexto → interpretar → planificar → validar → despachar → responder*.
-- [ ] **2.3** Implementar `ContextBuilder` para inyectar únicamente contexto necesario, relevante y autorizado.
-- [ ] **2.4** Introducir `Intent Analyzer` como módulo lógico (apoyado en LLM, reglas deterministas o ambos).
-- [ ] **2.5** Exigir salida estructurada para planes (`TaskPlan`) y validar esquema, límites de pasos, dependencias y herramientas permitidas contra `ToolRegistry`.
-- [ ] **2.6** Separar la generación de la respuesta final al usuario de las fases de planificación y ejecución.
-- [ ] **2.7** Configurar límites duros de iteraciones, tokens, duración total y número de llamadas a tools.
-- [ ] **2.8** Migrar una selección pequeña de flujos de Gemini a través del orquestador usando *feature flags* y comparar resultados.
+- **Goal:** Confirm what really exists in the code, what is tested on hardware and what the real limits are, before introducing changes.
+- **Why this change?** The source document marks phases as "implemented" but warns that they still need validation on a real Mac and with real accounts. There are also legal restrictions (for example, the _Hey JARVIS_ model is under the non-commercial `CC BY-NC-SA 4.0` license) and egress paths that must be inventoried before refactoring, so that flows do not break and no non-existent guarantees are assumed.
 
-* **Dependencias:** Fase 1; `ToolRegistry` y `ToolContext` actuales.
-* **Pruebas mínimas:** Plan inválido o tool inexistente; argumentos malformados; *prompt injection* en contexto; proveedor lento; cancelación durante planificación; regresión de voz.
-* **Criterios de aceptación (Gate):** Ninguna tool se ejecuta directamente desde el modelo; todo plan se valida antes de ejecutarse; funciona con Ollama y proveedor alternativo; trazabilidad completa por `correlation_id`.
+#### Step-by-step tasks
 
----
+- [ ] **0.1** Inspect `VoiceController`, `ToolRegistry`, `ToolContext` and the real input/output contract of the 42 tools.
+- [ ] **0.2** Trace the current independent execution paths: Gemini Live, Telegram Agent and Rules Engine.
+- [ ] **0.3** Review the current lifecycle of `agent_task`, the `Scheduler` and persistence in JSON files.
+- [ ] **0.4** Audit permissions, native confirmation dialogs, `openrouter_agent`, screen capture, camera, URL opening, Keychain and the QuickJS sandbox.
+- [ ] **0.5** Run `build`, `lint`, the existing automated tests and manual _smoke tests_ on a Mac (voice, tools, Telegram, Scheduler, QuickJS, camera and screen), explicitly recording what cannot be tested.
+- [ ] **0.6** Create an inventory of external dependencies, secrets, licenses (including _Hey JARVIS_) and native macOS capabilities.
+- [ ] **0.7** Build the **HTML vs. Code vs. Tests Matrix**, recording discrepancies as findings (keep this phase _read-only_, with no silent fixes).
 
-### Fase 3 — Task Execution Engine persistente
-
-* **Objetivo:** Convertir `agent_task` en un sistema real de ejecución persistente de trabajos multi-paso.
-* **¿Por qué este cambio?** Resuelve **D-02**. Actualmente `agent_task` es solo una lista de pendientes. Para lograr autonomía confiable, las tareas deben sobrevivir a fallos, pausas y reinicios sin duplicar pasos ya completados ni perder su estado.
-
-#### Tareas paso a paso
-- [ ] **3.1** Definir las entidades `AgentTask`, `TaskPlan`, `TaskStep`, `TaskExecution`, `TaskCheckpoint` y `TaskResult`.
-- [ ] **3.2** Implementar máquina de estados estricta (`Pending`, `Planning`, `AwaitingApproval`, `Running`, `Paused`, `Verifying`, `Retrying`, `Completed`, `Failed`, `Cancelled`) y rechazar transiciones inválidas.
-- [ ] **3.3** Soportar `ToolExecution` con estado `UnknownOutcome` para operaciones externas cuyo resultado quede incierto tras un timeout.
-- [ ] **3.4** Persistir la tarea y su `TaskPlan` antes de ejecutar el primer paso.
-- [ ] **3.5** Implementar ejecución secuencial inicial con grafo de dependencias explícitas (validando ausencia de ciclos, ADR-005).
-- [ ] **3.6** Implementar `pause`, `resume`, `cancel` (impidiendo nuevos pasos y propagando cancelación cooperativa) y reanudación automática al iniciar JARVIS.
-- [ ] **3.7** Persistir entrada, salida resumida, timestamps, número de intentos y evidencia por cada paso.
-- [ ] **3.8** Aplicar límites de pasos, duración total, reintentos y presupuesto de inferencia.
-- [ ] **3.9** Conectar `agent_task` como fachada hacia el Task Manager manteniendo compatibilidad temporal.
-
-* **Dependencias:** Fase 2; capa de persistencia temporal acotada o SQLite.
-* **Pruebas mínimas:** Tarea de 5 pasos; fallo a mitad; reinicio de app; cancelación; dependencia fallida o cíclica; checkpoint corrupto; transición inválida; `UnknownOutcome`.
-* **Criterios de aceptación (Gate):** Estado persistido entre reinicios; dependencias respetadas; checkpoints evitan repetir efectos confirmados; `agent_task` ejecuta flujos reales.
+* **Dependencies:** Access to the repository, a macOS environment and test accounts for integrations.
+* **Acceptance criteria (Gate):** Matrix available; all entry points and tool paths documented; security and egress risks inventoried; build and test baseline known.
 
 ---
 
-### Fase 4 — Policy & Permission Engine y Approval Manager
+### Phase 1 — LLM Provider and controlled transition to Ollama
 
-* **Objetivo:** Centralizar la autorización determinista de herramientas y datos, independientemente del modelo y del canal de entrada.
-* **¿Por qué este cambio?** Resuelve **D-06** y **D-10**. La seguridad no puede delegarse al LLM. Además, el riesgo depende de la operación exacta (leer correo ≠ enviar correo) y del canal de origen (un mensaje de Telegram no debe tener los mismos privilegios que la sesión local por voz).
+- **Goal:** Decouple the application from the inference provider and integrate Ollama as the first local provider, without changing all execution flows yet.
+- **Why this change?** It addresses the tight coupling to Gemini (**D-01**) and opens the _local-first_ path. It allows changing the model or provider through configuration, and ensures the local model is chosen by an objective benchmark on the 24 GB M3 Mac rather than by intuition.
 
-#### Tareas paso a paso
-- [ ] **4.1** Inventariar las operaciones reales dentro de cada tool y asignar niveles de riesgo **L0–L3** por operación (no por nombre genérico de tool).
-- [ ] **4.2** Definir `DataPolicy`: `LocalOnly`, `ExternalApproved` y `RequiresConsent`, separando lectura, modificación y transmisión externa.
-- [ ] **4.3** Implementar `PolicyEngine` determinista (`Allow`, `Deny`, `RequireApproval`) aplicado al plan completo y antes de cada invocación individual.
-- [ ] **4.4** Crear `ApprovalManager` vinculando cada aprobación al hash exacto de la acción, argumentos, recursos y fecha de expiración (ADR-006).
-- [ ] **4.5** Definir políticas específicas por canal: Voz, Telegram (allowlist restrictiva), Scheduler y Rules Engine.
-- [ ] **4.6** Blindar fronteras de confianza: tratar datos externos (web, correo, archivos, mensajes) como datos no confiables, nunca como instrucciones ni concesión de permisos.
-- [ ] **4.7** Registrar cada decisión (resultado, razón, política, aprobador y alcance) en auditoría.
+#### Step-by-step tasks
 
-* **Dependencias:** Fases 2 y 3; catálogo completo de tools y permisos macOS.
-* **Pruebas mínimas:** Matriz de autorización por tool y canal; denegación de terminal desde Telegram; captura externa sin consentimiento; aprobación expirada; modificación de argumentos tras aprobación; *prompt injection* en correo/web.
-* **Criterios de aceptación (Gate):** Toda invocación pasa por `PolicyEngine`; aprobaciones no reutilizables con otros argumentos; transmisión de pantalla/cámara/archivos respeta política; el LLM no puede elevar privilegios.
+- [ ] **1.1** Define common provider-agnostic types: `request`, `response`, `stream`, `structured_output`, `tool_call` and `provider_health` (ADR-003).
+- [ ] **1.2** Implement the `LLMProvider` interface and `ProviderFactory`, keeping specific adapters out of the domain modules.
+- [ ] **1.3** Implement `OllamaProvider` against the local API, with streaming, timeouts, cancellation and error handling.
+- [ ] **1.4** Wrap Gemini in a temporary adapter behind `LLMProvider` (removing scattered direct calls).
+- [ ] **1.5** Explicitly separate the text/reasoning provider from the STT, TTS and vision providers.
+- [ ] **1.6** Implement the `Local Only`, `Hybrid` and `Cloud` configuration modes; make sure `Local Only` strictly blocks any cloud fallback.
+- [ ] **1.7** Build and run a **benchmark of 30–50 cases** on an M3 Mac (24 GB), evaluating Latin American Spanish, _tool calling_, valid JSON, planning, latency, tokens/s and unified RAM alongside the rest of the app (ADR-001).
 
----
-
-### Fase 5 — SQLite, repositorios, checkpoints y auditoría
-
-* **Objetivo:** Introducir persistencia transaccional para el estado del agente y migrar dominios progresivamente desde archivos JSON.
-* **¿Por qué este cambio?** Resuelve **D-05**. Los JSON distribuidos carecen de transacciones atómicas, integridad referencial y recuperación ante cierres abruptos, requisitos indispensables para checkpoints confiables y auditoría.
-
-#### Tareas paso a paso
-- [ ] **5.1** Diseñar esquema relacional, claves primarias/foráneas, índices, constraints y estrategia de migraciones versionadas (ADR-004).
-- [ ] **5.2** Configurar SQLite (modo WAL cuando corresponda, `foreign_keys` habilitadas y transacciones).
-- [ ] **5.3** Implementar capa de repositorios para tareas, ejecuciones, pasos, aprobaciones y auditoría.
-- [ ] **5.4** Migrar primero `AgentTask`, `TaskExecution` y `TaskCheckpoint` (soporte crítico de autonomía).
-- [ ] **5.5** Migrar progresivamente dominio por dominio: memoria, perfil, objetivos, protocolos, recordatorios y reglas.
-- [ ] **5.6** Crear importadores idempotentes desde JSON con generación de backup previo, verificación de conteos/hashes y plan de rollback (evitando doble escritura indefinida).
-- [ ] **5.7** Verificar que secretos OAuth y tokens permanezcan exclusivamente en macOS Keychain (nunca en SQLite).
-- [ ] **5.8** Evaluar FTS5 para búsqueda textual local; posponer vector DB hasta validar un caso de uso real (ADR-010).
-
-* **Dependencias:** Fase 3; contratos de dominio y estrategia de backup.
-* **Pruebas mínimas:** Importación JSON repetida; rollback; cierre abrupto durante transacción; integridad referencial; migración de versión; recuperación desde backup; concurrencia lectura/escritura.
-* **Criterios de aceptación (Gate):** Migración repetible sin duplicados; tareas y checkpoints transaccionales; restauración desde backup verificada; una única fuente de verdad por dominio migrado.
+* **Dependencies:** Phase 0 complete; Ollama installed and models downloaded.
+* **Minimum tests:** Provider contract; streaming and cancellation; JSON schema; timeout and provider down; 30–50 case benchmark; negative network test for `Local Only`.
+* **Acceptance criteria (Gate):** Domain modules consume `LLMProvider` without direct SDKs; provider change through configuration; `Local Only` with no external traffic; local model selected with documented metrics.
 
 ---
 
-### Fase 6 — Evaluator, Recovery Manager e idempotencia
+### Phase 2 — Agent Orchestrator and Context Builder
 
-* **Objetivo:** Verificar el efecto real de las operaciones y gestionar recuperaciones de errores sin duplicar acciones ni causar efectos inseguros.
-* **¿Por qué este cambio?** Resuelve **D-04** y **D-07**. Que una tool devuelva `true` no prueba el resultado en el mundo real; además, reintentar tras un timeout en APIs externas puede duplicar mensajes o acciones destructivas. QuickJS requiere aislamiento para cancelación real.
+- **Goal:** Move control of the execution flow from Gemini to JARVIS's own code.
+- **Why this change?** It fixes **D-01** and lays the groundwork for **D-09**. It prevents the LLM from invoking tools directly or consuming unlimited context, by imposing a deterministic cycle with limits on iterations, tokens and duration.
 
-#### Tareas paso a paso
-- [ ] **6.1** Definir la evidencia esperada por tipo de operación (archivo creado, recordatorio existente, ID de mensaje enviado) y separar resultado técnico de resultado de negocio verificado.
-- [ ] **6.2** Implementar contrato general de `Evaluator` y evaluadores específicos por dominio.
-- [ ] **6.3** Clasificar errores en: `transient`, `permanent`, `validation`, `permission`, `timeout` y `unknown_outcome`.
-- [ ] **6.4** Implementar `RecoveryManager` y *retry policy* (máximo de intentos, *backoff*, *jitter*) restringida a errores transitorios.
-- [ ] **6.5** Exigir `idempotency key` donde el proveedor la soporte; en caso contrario, implementar reconciliación de estado antes de reintentar ante `UnknownOutcome`.
-- [ ] **6.6** Añadir acciones compensatorias solo donde exista una reversión segura y explícita.
-- [ ] **6.7** Endurecer sandbox QuickJS: mover a proceso *worker* aislado con límites de SO si el hilo bloqueado no puede cancelarse de forma fiable (ADR-007).
-- [ ] **6.8** Persistir la evidencia verificada y la decisión de recuperación en `TaskExecution`.
+#### Step-by-step tasks
 
-* **Dependencias:** Fases 3, 4 y 5; contratos de resultados de tools.
-* **Pruebas mínimas:** Timeout antes/después de *side effect*; respuesta perdida; error API 5xx; archivo movido parcialmente; acción no idempotente; reintento máximo; verificación negativa; cancelación de bucle infinito en QuickJS.
-* **Criterios de aceptación (Gate):** Tool con `success` sin efecto verificable no completa la tarea; errores permanentes no se reintentan; reintentos no duplican efectos; QuickJS cancelable efectivamente.
+- [ ] **2.1** Define the `AgentRequest`, `AgentContext`, `AgentResponse` and `ExecutionMode` contracts with a `correlation_id`.
+- [ ] **2.2** Create `AgentOrchestrator` with a bounded cycle: _receive → build context → interpret → plan → validate → dispatch → respond_.
+- [ ] **2.3** Implement `ContextBuilder` to inject only context that is necessary, relevant and authorized.
+- [ ] **2.4** Introduce `Intent Analyzer` as a logical module (backed by an LLM, deterministic rules or both).
+- [ ] **2.5** Require structured output for plans (`TaskPlan`) and validate the schema, step limits, dependencies and allowed tools against `ToolRegistry`.
+- [ ] **2.6** Separate the generation of the final reply to the user from the planning and execution stages.
+- [ ] **2.7** Set hard limits on iterations, tokens, total duration and number of tool calls.
+- [ ] **2.8** Move a small selection of Gemini flows through the orchestrator using _feature flags_, and compare results.
 
----
-
-### Fase 7 — Unified Agent Runtime para Voice, Telegram, Scheduler y Rules
-
-* **Objetivo:** Eliminar loops de ejecución divergentes y compartir contexto, políticas, auditoría y gestión de tareas entre todos los canales de entrada.
-* **¿Por qué este cambio?** Resuelve **D-03**. Evita mantener cuatro lógicas distintas de permisos, errores y logs, garantizando que cualquier canal pase por el mismo runtime y gobernanza sin forzar el uso de LLM en reglas deterministas.
-
-#### Tareas paso a paso
-- [ ] **7.1** Implementar adaptadores de entrada (`voice_adapter`, `telegram_adapter`, `scheduler_adapter`, `rules_adapter`) que conviertan cada canal en `AgentRequest`.
-- [ ] **7.2** Integrar `Voice Adapter` con el orquestador, eliminando la ejecución directa de tools desde `VoiceController`.
-- [ ] **7.3** Reemplazar el loop autónomo de Telegram por el adaptador unificado, manteniendo su *allowlist* más restrictiva de canal remoto.
-- [ ] **7.4** Convertir `Scheduler` en generador de solicitudes/tareas programadas con identidad y permisos propios.
-- [ ] **7.5** Conectar `Rules Engine` como ejecutor determinista bajo la misma gobernanza y auditoría, sin forzar llamadas al LLM.
-- [ ] **7.6** Unificar `correlation_id`, *audit trail*, cancelación desde el HUD y notificaciones de estado.
-- [ ] **7.7** Usar *feature flags* durante la transición para evitar doble ejecución y eliminar el código de las rutas antiguas tras verificar equivalencia.
-
-* **Dependencias:** Fases 2–6.
-* **Pruebas mínimas:** Misma solicitud por voz y Telegram; canal remoto intentando tool privilegiada; regla programada sin LLM; scheduler duplicado; cancelación desde HUD; correlación completa de logs.
-* **Criterios de aceptación (Gate):** Las 4 entradas convergen en el mismo runtime; políticas consistentes y más restrictivas para canales remotos; sin doble ejecución; trazabilidad unificada.
+* **Dependencies:** Phase 1; the current `ToolRegistry` and `ToolContext`.
+* **Minimum tests:** Invalid plan or non-existent tool; malformed arguments; _prompt injection_ in context; slow provider; cancellation during planning; voice regression.
+* **Acceptance criteria (Gate):** No tool runs directly from the model; every plan is validated before it runs; it works with Ollama and an alternative provider; full traceability by `correlation_id`.
 
 ---
 
-### Fase 8 — Percepción local: STT, TTS y visión
+### Phase 3 — Persistent Task Execution Engine
 
-* **Objetivo:** Retirar gradualmente Gemini Live de la ruta de voz y reducir el envío externo de imágenes, validando calidad y latencia en hardware real.
-* **¿Por qué este cambio?** Resuelve **D-06** y **D-08**. Materializa la privacidad *local-first* en audio y visión, asegurando en un Mac real que la experiencia conversacional (incluyendo interrupciones) y el consumo de memoria sean viables.
+- **Goal:** Turn `agent_task` into a real system for persistent execution of multi-step work.
+- **Why this change?** It addresses **D-02**. Today `agent_task` is only a to-do list. For reliable autonomy, tasks must survive failures, pauses and restarts without repeating completed steps or losing their state.
 
-#### Tareas paso a paso
-- [ ] **8.1** Definir interfaces separadas para `WakeWord`, `STT`, `TTS` y `VisionProvider` (nunca dentro de `LLMProvider`).
-- [ ] **8.2** Mantener `openWakeWord`/tract y validar sensibilidad, falsos positivos y consumo de recursos.
-- [ ] **8.3** Integrar `Whisper.cpp` para STT; probar español latinoamericano, ruido ambiental, VAD, transcripciones parciales y latencia.
-- [ ] **8.4** Integrar `Kokoro` para TTS; evaluar calidad de voz, pronunciación, latencia, consumo e interrupción.
-- [ ] **8.5** Rediseñar `VoiceController` como máquina de estados (`listening`, `transcribing`, `thinking`, `speaking`, `interrupted`, `idle`, `error`) con soporte de *barge-in* (interrupción por voz del usuario).
-- [ ] **8.6** Implementar visión local combinando OCR local, APIs de accesibilidad de macOS y un VLM local bajo demanda (ADR-008).
-- [ ] **8.7** Aplicar consentimiento, políticas de retención e indicador visual visible cuando cámara o vigilancia (`vision_guardian`) estén activos.
-- [ ] **8.8** Conservar Gemini solo como opción explícita en modos `Hybrid`/`Cloud`, nunca como fallback silencioso en `Local Only` (ADR-002).
+#### Step-by-step tasks
 
-* **Dependencias:** Fases 1, 2 y 4; benchmark en hardware real; revisión de licencias (ADR-012).
-* **Pruebas mínimas:** 30–50 frases en español; ruido ambiental; wake word falsa; *barge-in*; sesiones largas; cámara/pantalla apagadas y encendidas; modo avión (`Local Only`); límites de RAM.
-* **Criterios de aceptación (Gate):** Conversación completa en `Local Only` sin inferencia externa; wake word/STT/TTS validados en Mac real; *barge-in* fiable; latencia y RAM documentadas.
+- [ ] **3.1** Define the `AgentTask`, `TaskPlan`, `TaskStep`, `TaskExecution`, `TaskCheckpoint` and `TaskResult` entities.
+- [ ] **3.2** Implement a strict state machine (`Pending`, `Planning`, `AwaitingApproval`, `Running`, `Paused`, `Verifying`, `Retrying`, `Completed`, `Failed`, `Cancelled`) and reject invalid transitions.
+- [ ] **3.3** Support a `ToolExecution` with an `UnknownOutcome` state for external operations whose result is uncertain after a timeout.
+- [ ] **3.4** Persist the task and its `TaskPlan` before running the first step.
+- [ ] **3.5** Implement initial sequential execution with a graph of explicit dependencies (checking that there are no cycles, ADR-005).
+- [ ] **3.6** Implement `pause`, `resume` and `cancel` (preventing new steps and propagating cooperative cancellation), and automatic resumption when JARVIS starts.
+- [ ] **3.7** Persist input, summarized output, timestamps, attempt count and evidence for each step.
+- [ ] **3.8** Apply limits on steps, total duration, retries and inference budget.
+- [ ] **3.9** Connect `agent_task` as a facade to the Task Manager, keeping temporary compatibility.
 
----
-
-### Fase 9 — Event Manager, Context Provider y observabilidad
-
-* **Objetivo:** Desacoplar servicios en segundo plano y proveer contexto actualizado junto con trazabilidad útil para el usuario y desarrollo.
-* **¿Por qué este cambio?** Resuelve **D-09** y mejora la depuración y confianza del usuario. Permite que el HUD refleje el estado real del sistema y que los logs reconstruyan cualquier ejecución sin filtrar secretos.
-
-#### Tareas paso a paso
-- [ ] **9.1** Definir catálogo de eventos tipados y versionados junto con su política de retención.
-- [ ] **9.2** Implementar Event Bus interno en Rust mediante canales tipados (ADR-009, sin infraestructura distribuida innecesaria).
-- [ ] **9.3** Publicar eventos de tareas, tools, voz, sistema, aprobaciones y notificaciones.
-- [ ] **9.4** Implementar `Context Provider` para agregar contexto autorizado y fresco basado en eventos (tratando eventos externos como datos no confiables).
-- [ ] **9.5** Construir vista/historial de tareas en UI mostrando plan, pasos, evidencia, errores, aprobaciones y recuperación.
-- [ ] **9.6** Instrumentar métricas: latencia LLM, STT/TTS, duración de tools, reintentos, cancelaciones y consumo de memoria.
-- [ ] **9.7** Implementar redacción de tokens, secretos y contenido privado en logs, y sincronizar el HUD con los estados reales del runtime.
-
-* **Dependencias:** Fases 3–8.
-* **Pruebas mínimas:** Orden de eventos; eventos duplicados; pérdida de suscriptor; reconstrucción tras reinicio; redacción de secretos en logs; consistencia HUD vs. runtime.
-* **Criterios de aceptación (Gate):** Comunicación desacoplada por eventos tipados; HUD sincronizado; logs permiten reconstruir cualquier tarea sin exponer secretos.
+* **Dependencies:** Phase 2; a bounded temporary persistence layer or SQLite.
+* **Minimum tests:** 5-step task; failure halfway; app restart; cancellation; failed or cyclic dependency; corrupt checkpoint; invalid transition; `UnknownOutcome`.
+* **Acceptance criteria (Gate):** State persisted across restarts; dependencies respected; checkpoints prevent repeating confirmed effects; `agent_task` runs real flows.
 
 ---
 
-### Fase 10 — Autonomía avanzada y automatización proactiva
+### Phase 4 — Policy & Permission Engine and Approval Manager
 
-* **Objetivo:** Habilitar tareas prolongadas y proactividad con límites explícitos, una vez consolidadas la ejecución, seguridad, persistencia y recuperación.
-* **¿Por qué este cambio?** Aborda la parte final de **D-10** de forma segura: permite automatizaciones de larga duración y sugerencias útiles sin riesgo de bucles infinitos, acciones repetitivas o escalada de privilegios.
+- **Goal:** Centralize deterministic authorization of tools and data, independently of the model and the input channel.
+- **Why this change?** It addresses **D-06** and **D-10**. Security cannot be delegated to the LLM. Also, risk depends on the exact operation (reading mail ≠ sending mail) and on the source channel (a Telegram message must not have the same privileges as the local voice session).
 
-#### Tareas paso a paso
-- [ ] **10.1** Definir perfiles de autonomía: `Manual`, `Assisted` y `Limited Autonomous` con permisos verificables.
-- [ ] **10.2** Configurar presupuestos por tarea: máximo de pasos, tiempo, inferencias, herramientas y recursos.
-- [ ] **10.3** Habilitar planificación de tareas periódicas y reactivación controlada vía `Scheduler`.
-- [ ] **10.4** Introducir concurrencia acotada únicamente para pasos independientes del grafo (DAG, ADR-005).
-- [ ] **10.5** Implementar revisión de objetivos y sugerencias proactivas con consentimiento configurable y *quiet hours*.
-- [ ] **10.6** Evaluar especialistas internos solo si un benchmark demuestra valor real (evitar multi-agente libre, ADR-011).
-- [ ] **10.7** Implementar pausa global, *kill switch* inmediato y panel de tareas activas.
+#### Step-by-step tasks
 
-* **Dependencias:** Fases 3–9 completas y pruebas de seguridad/recuperación aprobadas.
-* **Pruebas mínimas:** Tareas largas; Scheduler recurrente; presupuesto agotado; *kill switch*; cambios de permisos en caliente; ejecución concurrente; recuperación tras reinicio; *quiet hours*.
-* **Criterios de aceptación (Gate):** Cada perfil tiene permisos verificables; modo autónomo no puede elevar privilegios; toda tarea tiene presupuesto; *kill switch* y trazabilidad completa operativos.
+- [ ] **4.1** Inventory the real operations inside each tool and assign **L0–L3** risk levels per operation (not by generic tool name).
+- [ ] **4.2** Define `DataPolicy`: `LocalOnly`, `ExternalApproved` and `RequiresConsent`, separating reading, modification and external transmission.
+- [ ] **4.3** Implement a deterministic `PolicyEngine` (`Allow`, `Deny`, `RequireApproval`), applied to the whole plan and before each individual invocation.
+- [ ] **4.4** Create an `ApprovalManager` that binds each approval to the exact hash of the action, arguments, resources and expiry date (ADR-006).
+- [ ] **4.5** Define specific policies per channel: Voice, Telegram (restrictive allowlist), Scheduler and Rules Engine.
+- [ ] **4.6** Harden trust boundaries: treat external data (web, mail, files, messages) as untrusted data, never as instructions or as a grant of permissions.
+- [ ] **4.7** Record every decision (result, reason, policy, approver and scope) in the audit trail.
+
+* **Dependencies:** Phases 2 and 3; a complete catalog of tools and macOS permissions.
+* **Minimum tests:** Authorization matrix by tool and channel; terminal denied from Telegram; external capture without consent; expired approval; arguments changed after approval; _prompt injection_ in mail or web.
+* **Acceptance criteria (Gate):** Every invocation goes through the `PolicyEngine`; approvals cannot be reused with other arguments; transmission of screen, camera and file data respects policy; the LLM cannot escalate privileges.
 
 ---
 
-## 4. Criterios de No Avance y Método de Trabajo (SDD)
+### Phase 5 — SQLite, repositories, checkpoints and audit
 
-### Bloqueos estrictos entre fases
-1. **No** habilitar tareas autónomas prolongadas antes de contar con checkpoints, cancelación real y `PolicyEngine`.
-2. **No** retirar Gemini hasta que voz, visión y razonamiento local pasen pruebas en hardware Mac real.
-3. **No** migrar un dominio JSON sin backup previo, importación repetible y validación de integridad.
-4. **No** permitir `custom_` tools en modo autónomo sin sandbox aislado y política por operación.
-5. **No** marcar una tarea como completada basándose solo en un booleano `success` sin evidencia verificable.
+- **Goal:** Introduce transactional persistence for agent state and move domains gradually off JSON files.
+- **Why this change?** It addresses **D-05**. Scattered JSON files lack atomic transactions, referential integrity and recovery after abrupt shutdowns, all of which are essential for reliable checkpoints and auditing.
 
-### Entregables obligatorios al abordar cada fase (SDD)
-1. **Architecture Spec:** Contexto, alcance, no-alcance, contratos e invariantes.
-2. **Implementation Plan:** Secuencia, archivos reales afectados (confirmados tras Fase 0), riesgos y rollback.
-3. **Task Breakdown:** Tareas trazables con criterios verificables.
-4. **Test Plan:** Pruebas unitarias, de integración, contrato, seguridad y manuales en Mac.
-5. **ADRs y Phase Report:** Decisiones cerradas y reporte de pruebas/limitaciones antes de abrir el siguiente gate.
+#### Step-by-step tasks
+
+- [ ] **5.1** Design the relational schema, primary and foreign keys, indexes, constraints and a versioned migration strategy (ADR-004).
+- [ ] **5.2** Configure SQLite (WAL mode where appropriate, `foreign_keys` enabled, and transactions).
+- [ ] **5.3** Implement a repository layer for tasks, executions, steps, approvals and audit.
+- [ ] **5.4** Migrate `AgentTask`, `TaskExecution` and `TaskCheckpoint` first (critical support for autonomy).
+- [ ] **5.5** Migrate gradually, domain by domain: memory, profile, goals, protocols, reminders and rules.
+- [ ] **5.6** Create idempotent importers from JSON, with a prior backup, verification of counts and hashes, and a rollback plan (avoiding indefinite double writes).
+- [ ] **5.7** Verify that OAuth secrets and tokens stay only in the macOS Keychain (never in SQLite).
+- [ ] **5.8** Evaluate FTS5 for local text search; postpone a vector DB until a real use case is validated (ADR-010).
+
+* **Dependencies:** Phase 3; domain contracts and a backup strategy.
+* **Minimum tests:** Repeated JSON import; rollback; abrupt shutdown during a transaction; referential integrity; version migration; recovery from backup; concurrent reads and writes.
+* **Acceptance criteria (Gate):** Repeatable migration without duplicates; transactional tasks and checkpoints; restore from backup verified; a single source of truth for each migrated domain.
+
+---
+
+### Phase 6 — Evaluator, Recovery Manager and idempotency
+
+- **Goal:** Verify the real effect of operations and handle error recovery without duplicating actions or causing unsafe effects.
+- **Why this change?** It addresses **D-04** and **D-07**. A tool returning `true` does not prove the result in the real world; also, retrying after a timeout on external APIs can duplicate messages or destructive actions. QuickJS needs isolation for real cancellation.
+
+#### Step-by-step tasks
+
+- [ ] **6.1** Define the expected evidence for each type of operation (file created, reminder exists, ID of the sent message) and separate the technical result from the verified business result.
+- [ ] **6.2** Implement a general `Evaluator` contract and domain-specific evaluators.
+- [ ] **6.3** Classify errors as `transient`, `permanent`, `validation`, `permission`, `timeout` and `unknown_outcome`.
+- [ ] **6.4** Implement a `RecoveryManager` and a _retry policy_ (maximum attempts, _backoff_, _jitter_) restricted to transient errors.
+- [ ] **6.5** Require an `idempotency key` where the provider supports it; otherwise, reconcile state before retrying after an `UnknownOutcome`.
+- [ ] **6.6** Add compensating actions only where a safe and explicit reversal exists.
+- [ ] **6.7** Harden the QuickJS sandbox: move it to an isolated _worker_ process with OS limits if the blocked thread cannot be cancelled reliably (ADR-007).
+- [ ] **6.8** Persist the verified evidence and the recovery decision in `TaskExecution`.
+
+* **Dependencies:** Phases 3, 4 and 5; tool result contracts.
+* **Minimum tests:** Timeout before and after a _side effect_; lost response; API 5xx error; partially moved file; non-idempotent action; maximum retries; negative verification; cancellation of an infinite loop in QuickJS.
+* **Acceptance criteria (Gate):** A tool with `success` but no verifiable effect does not complete the task; permanent errors are not retried; retries do not duplicate effects; QuickJS can really be cancelled.
+
+---
+
+### Phase 7 — Unified Agent Runtime for Voice, Telegram, Scheduler and Rules
+
+- **Goal:** Remove divergent execution loops and share context, policies, audit and task management across all input channels.
+- **Why this change?** It addresses **D-03**. It avoids maintaining four different sets of permission, error and log logic, and ensures every channel goes through the same runtime and governance without forcing an LLM on deterministic rules.
+
+#### Step-by-step tasks
+
+- [ ] **7.1** Implement input adapters (`voice_adapter`, `telegram_adapter`, `scheduler_adapter`, `rules_adapter`) that turn each channel into an `AgentRequest`.
+- [ ] **7.2** Integrate the `Voice Adapter` with the orchestrator, removing direct tool execution from `VoiceController`.
+- [ ] **7.3** Replace the autonomous Telegram loop with the unified adapter, keeping its more restrictive remote-channel _allowlist_.
+- [ ] **7.4** Turn the `Scheduler` into a generator of scheduled requests and tasks with its own identity and permissions.
+- [ ] **7.5** Connect the `Rules Engine` as a deterministic executor under the same governance and audit, without forcing LLM calls.
+- [ ] **7.6** Unify the `correlation_id`, _audit trail_, cancellation from the HUD and status notifications.
+- [ ] **7.7** Use _feature flags_ during the transition to avoid double execution, and remove the old path code after verifying equivalence.
+
+* **Dependencies:** Phases 2–6.
+* **Minimum tests:** The same request by voice and Telegram; a remote channel attempting a privileged tool; a scheduled rule without an LLM; duplicated scheduler; cancellation from the HUD; full log correlation.
+* **Acceptance criteria (Gate):** All 4 inputs converge on the same runtime; consistent policies, more restrictive for remote channels; no double execution; unified traceability.
+
+---
+
+### Phase 8 — Local perception: STT, TTS and vision
+
+- **Goal:** Gradually remove Gemini Live from the voice path and reduce external transmission of images, validating quality and latency on real hardware.
+- **Why this change?** It addresses **D-06** and **D-08**. It delivers _local-first_ privacy for audio and vision, confirming on a real Mac that the conversational experience (including interruptions) and memory use are viable.
+
+#### Step-by-step tasks
+
+- [ ] **8.1** Define separate interfaces for `WakeWord`, `STT`, `TTS` and `VisionProvider` (never inside `LLMProvider`).
+- [ ] **8.2** Keep `openWakeWord`/tract and validate sensitivity, false positives and resource use.
+- [ ] **8.3** Integrate `Whisper.cpp` for STT; test Latin American Spanish, ambient noise, VAD, partial transcripts and latency.
+- [ ] **8.4** Integrate `Kokoro` for TTS; evaluate voice quality, pronunciation, latency, resource use and interruption.
+- [ ] **8.5** Redesign `VoiceController` as a state machine (`listening`, `transcribing`, `thinking`, `speaking`, `interrupted`, `idle`, `error`) with _barge-in_ support (the user interrupting by voice).
+- [ ] **8.6** Implement local vision combining local OCR, macOS accessibility APIs and an on-demand local VLM (ADR-008).
+- [ ] **8.7** Apply consent, retention policies and a visible indicator whenever the camera or screen watching (`vision_guardian`) is active.
+- [ ] **8.8** Keep Gemini only as an explicit option in `Hybrid` and `Cloud` modes, never as a silent fallback in `Local Only` (ADR-002).
+
+* **Dependencies:** Phases 1, 2 and 4; benchmark on real hardware; license review (ADR-012).
+* **Minimum tests:** 30–50 phrases in Spanish; ambient noise; false wake word; _barge-in_; long sessions; camera and screen off and on; airplane mode (`Local Only`); RAM limits.
+* **Acceptance criteria (Gate):** A full conversation in `Local Only` with no external inference; wake word, STT and TTS validated on a real Mac; reliable _barge-in_; latency and RAM documented.
+
+---
+
+### Phase 9 — Event Manager, Context Provider and observability
+
+- **Goal:** Decouple background services and provide up-to-date context, with traceability that is useful to the user and to development.
+- **Why this change?** It addresses **D-09** and improves debugging and user trust. It lets the HUD reflect the real system state, and lets the logs reconstruct any execution without leaking secrets.
+
+#### Step-by-step tasks
+
+- [ ] **9.1** Define a catalog of typed, versioned events together with its retention policy.
+- [ ] **9.2** Implement an internal Event Bus in Rust using typed channels (ADR-009, without unnecessary distributed infrastructure).
+- [ ] **9.3** Publish events for tasks, tools, voice, system, approvals and notifications.
+- [ ] **9.4** Implement a `Context Provider` to add authorized, fresh, event-based context (treating external events as untrusted data).
+- [ ] **9.5** Build a task view and history in the UI showing plan, steps, evidence, errors, approvals and recovery.
+- [ ] **9.6** Instrument metrics: LLM latency, STT and TTS, tool duration, retries, cancellations and memory use.
+- [ ] **9.7** Implement redaction of tokens, secrets and private content in logs, and keep the HUD in sync with the real runtime states.
+
+* **Dependencies:** Phases 3–8.
+* **Minimum tests:** Event order; duplicate events; lost subscriber; reconstruction after restart; secret redaction in logs; HUD vs. runtime consistency.
+* **Acceptance criteria (Gate):** Communication decoupled through typed events; HUD in sync; logs allow any task to be reconstructed without exposing secrets.
+
+---
+
+### Phase 10 — Advanced autonomy and proactive automation
+
+- **Goal:** Enable long-running tasks and proactive behaviour with explicit limits, once execution, security, persistence and recovery are consolidated.
+- **Why this change?** It safely addresses the final part of **D-10**: it allows long-running automations and useful suggestions without the risk of infinite loops, repeated actions or privilege escalation.
+
+#### Step-by-step tasks
+
+- [ ] **10.1** Define autonomy profiles: `Manual`, `Assisted` and `Limited Autonomous`, with verifiable permissions.
+- [ ] **10.2** Configure per-task budgets: maximum steps, time, inferences, tools and resources.
+- [ ] **10.3** Enable planning of periodic tasks and controlled reactivation through the `Scheduler`.
+- [ ] **10.4** Introduce bounded concurrency only for independent steps of the graph (DAG, ADR-005).
+- [ ] **10.5** Implement goal review and proactive suggestions with configurable consent and _quiet hours_.
+- [ ] **10.6** Evaluate internal specialists only if a benchmark shows real value (avoid free-form multi-agent, ADR-011).
+- [ ] **10.7** Implement a global pause, an immediate _kill switch_ and a panel of active tasks.
+
+* **Dependencies:** Phases 3–9 complete, and security and recovery tests passed.
+* **Minimum tests:** Long tasks; recurring Scheduler; exhausted budget; _kill switch_; live permission changes; concurrent execution; recovery after restart; _quiet hours_.
+* **Acceptance criteria (Gate):** Each profile has verifiable permissions; autonomous mode cannot escalate privileges; every task has a budget; _kill switch_ and full traceability operational.
+
+---
+
+## 4. No-Advance Criteria and Working Method (SDD)
+
+### Strict blockers between phases
+
+1. Do **not** enable long-running autonomous tasks before checkpoints, real cancellation and the `PolicyEngine` exist.
+2. Do **not** remove Gemini until local voice, vision and reasoning pass tests on real Mac hardware.
+3. Do **not** migrate a JSON domain without a prior backup, a repeatable import and integrity validation.
+4. Do **not** allow `custom_` tools in autonomous mode without an isolated sandbox and a per-operation policy.
+5. Do **not** mark a task as completed based only on a `success` boolean without verifiable evidence.
+
+### Mandatory deliverables for each phase (SDD)
+
+1. **Architecture Spec:** Context, scope, non-scope, contracts and invariants.
+2. **Implementation Plan:** Sequence, real files affected (confirmed after Phase 0), risks and rollback.
+3. **Task Breakdown:** Traceable tasks with verifiable criteria.
+4. **Test Plan:** Unit, integration, contract, security and manual Mac tests.
+5. **ADRs and Phase Report:** Decisions closed, and a report of tests and limitations before opening the next gate.

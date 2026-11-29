@@ -1,6 +1,6 @@
 # Task 0.7: Claims, code and tests matrix
 
-The original AIP v1.0 HTML is not in the repository. By decision of the project owner, claims are taken from the phased AIP plan (`docs/AIP_PHASED_PLAN.md`, untracked), [MIGRATION_PLAN.md](../../MIGRATION_PLAN.md), [legacy-tool-inventory.md](../../legacy-tool-inventory.md), `CLAUDE.md` and `CONTRIBUTING.md`.
+The original AIP v1.0 HTML is not in the repository. By decision of the project owner, claims are taken from the phased AIP plan ([AIP_PHASED_PLAN.md](../../AIP_PHASED_PLAN.md)), [MIGRATION_PLAN.md](../../MIGRATION_PLAN.md), [legacy-tool-inventory.md](../../legacy-tool-inventory.md), `CLAUDE.md` and `CONTRIBUTING.md`.
 
 **Status:** `Confirmed` (code matches; says nothing about behaviour on a Mac) · `Partial` · `Discrepancy` · `Untested` (needs hardware or accounts). "Tests" means automated tests exist and the suite passes; they use fakes for hardware and services.
 

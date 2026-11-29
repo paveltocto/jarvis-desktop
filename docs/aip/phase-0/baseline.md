@@ -1,6 +1,6 @@
 # Task 0.5: Build and test baseline
 
-Run on 2026-11-29 at commit `ee4cfbd`. The only extra file in the tree was the untracked `docs/AIP_PHASED_PLAN.md`.
+Run on 2026-11-29 at commit `ee4cfbd`. The only extra file in the tree was `docs/AIP_PHASED_PLAN.md`, then untracked and written in Spanish. The results below describe that state; see [After the audit](#after-the-audit).
 
 ## Environment
 
@@ -14,16 +14,20 @@ Run on 2026-11-29 at commit `ee4cfbd`. The only extra file in the tree was the u
 
 ## Automated checks
 
-| Command                                     | Result   | Detail                                                                                                                                  |
-| ------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm install --frozen-lockfile`            | pass     |                                                                                                                                         |
-| `pnpm check`                                | **fail** | Typecheck and lint pass. `format:check` fails only on the untracked `docs/AIP_PHASED_PLAN.md`, so `pnpm test` did not run as part of it |
-| `prettier --check` on tracked files         | pass     |                                                                                                                                         |
-| `pnpm test`                                 | pass     | 40 files, 275 tests                                                                                                                     |
-| `pnpm build`                                | pass     | Warning: some chunks exceed 500 kB (largest `index`, 598 kB)                                                                            |
-| `cargo fmt --check`                         | pass     |                                                                                                                                         |
-| `cargo clippy --all-targets -- -D warnings` | pass     | The failure described in MIGRATION_PLAN section 10 did not occur (F-14)                                                                 |
-| `cargo test`                                | pass     | 118 passed, 2 ignored                                                                                                                   |
+| Command                                     | Result   | Detail                                                                                                                     |
+| ------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm install --frozen-lockfile`            | pass     |                                                                                                                            |
+| `pnpm check`                                | **fail** | Typecheck and lint pass. `format:check` failed only on `docs/AIP_PHASED_PLAN.md`, so `pnpm test` did not run as part of it |
+| `prettier --check` on tracked files         | pass     |                                                                                                                            |
+| `pnpm test`                                 | pass     | 40 files, 275 tests                                                                                                        |
+| `pnpm build`                                | pass     | Warning: some chunks exceed 500 kB (largest `index`, 598 kB)                                                               |
+| `cargo fmt --check`                         | pass     |                                                                                                                            |
+| `cargo clippy --all-targets -- -D warnings` | pass     | The failure described in MIGRATION_PLAN section 10 did not occur (F-14)                                                    |
+| `cargo test`                                | pass     | 118 passed, 2 ignored                                                                                                      |
+
+### After the audit
+
+The plan was then committed, translated to English and formatted with Prettier. `pnpm check` then passed in full on the same machine: typecheck, lint, format check, and 40 test files with 275 tests. The change touches documentation only, so the build and Rust checks above were not repeated.
 
 **Not run:**
 
