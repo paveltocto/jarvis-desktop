@@ -135,7 +135,7 @@ Out of scope for v1: reading system notifications (macOS has no public API for i
 | **3. Platform-independent tools** | Weather, YouTube, Spotify, web search, files and organizer, documents, Telegram, OpenRouter/DeepSeek, browser (`chromiumoxide`), Gmail, Calendar, morning brief                                                      | 1 week      | **Code done**: awaiting test with real accounts |
 | **4. macOS integration**          | Everything in section 5                                                                                                                                                                                              | 1.5 weeks   | **Code done**: awaiting test on a Mac           |
 | **5. Vision and gestures**        | `screen_vision`, `vision_guardian`, `visual_click` (OCR), camera, MediaPipe gestures                                                                                                                                 | 1 week      | **Code done**: awaiting test on a Mac           |
-| **6. Safe self-programming**      | `auto_programmer`, `tool_creator`, `self_edit` generate JavaScript that runs in `rquickjs`, with a restricted capability API and user confirmation                                                                   | 1 week      |                                                 |
+| **6. Safe self-programming**      | `code_helper`, `auto_programmer`, `tool_creator` and `self_edit`: generated JavaScript runs in `rquickjs`, with a restricted capability API and user confirmation. See section 14                                    | 1 week      |                                                 |
 | **7. macOS distribution**         | Universal `.dmg`, code signing and notarization (Apple Developer account), Info.plist, auto-updates                                                                                                                  | 2–3 days    |                                                 |
 | **8. Windows**                    | `platform/windows.rs` (PowerShell, UI Automation, `enigo`), MSI/NSIS installer, Insert as default shortcut, UI testing on WebView2                                                                                   | 1.5–2 weeks |                                                 |
 
@@ -156,18 +156,21 @@ The decision for every legacy tool (port, merge, redesign, defer) is in [legacy-
 - Tauri v2 capabilities: each window can only invoke the commands it needs.
 - A strict Content Security Policy in `tauri.conf.json`; loosen it per feature (for example `connect-src` for the Gemini endpoint) instead of disabling it.
 - `terminal_agent`, `self_edit` and generated-code execution require user confirmation and are logged.
+- Generated code has no access to the file system, the network or the shell. Each version of a script is approved separately.
 - In "Hey JARVIS" mode, no audio leaves the machine before the wake word.
 
 ## 8. Risks
 
-| Risk                                                             | How it is validated                                                     |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Voice latency Rust → WebView → Gemini                            | Phase 1, measured on a Mac                                              |
-| "Hey JARVIS" false positives or misses with a Spanish accent     | Phase 1; tune the threshold, or train a custom openWakeWord model       |
-| CSS and WebGL differences of the orb between WebKit and WebView2 | Phase 1 on macOS, phase 8 on Windows                                    |
-| UI automation without pywinauto                                  | Phase 4 (AppleScript) and phase 8 (UI Automation)                       |
-| Code signing and notarization                                    | Phase 7; requires an Apple Developer account                            |
-| Rust learning curve                                              | Keep Rust in small modules; keep tool logic in TypeScript when possible |
+| Risk                                                             | How it is validated                                                             |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Voice latency Rust → WebView → Gemini                            | Phase 1, measured on a Mac                                                      |
+| "Hey JARVIS" false positives or misses with a Spanish accent     | Phase 1; tune the threshold, or train a custom openWakeWord model               |
+| CSS and WebGL differences of the orb between WebKit and WebView2 | Phase 1 on macOS, phase 8 on Windows                                            |
+| UI automation without pywinauto                                  | Phase 4 (AppleScript) and phase 8 (UI Automation)                               |
+| Code signing and notarization                                    | Phase 7; requires an Apple Developer account                                    |
+| Escape from the `rquickjs` sandbox, or a script that exhausts it | Phase 6; tests for endless loops, memory and stack exhaustion and large output  |
+| The user allows code they do not understand                      | Phase 6; show a plain-language summary with the code, and keep the API harmless |
+| Rust learning curve                                              | Keep Rust in small modules; keep tool logic in TypeScript when possible         |
 
 ## 9. Phase 1 notes
 
@@ -266,3 +269,48 @@ New tools: `screen_vision` (also replaces `screen_process`), `visual_click`, `vi
 - **Privacy and prompt injection**: screen and camera pictures are sent to Google. Text on screen can try to instruct the model; the vision call is told to report it, not follow it, and actions still need confirmation. `screen_vision` and `check_now` do not ask first, so the limitation about reading in section 11 applies to them.
 
 Verified in headless Chrome with the app's CSP: OCR read an English and Spanish test picture, and MediaPipe loaded the gesture model and processed a frame, without violations. WKWebView, the camera and real gestures are not verified.
+
+## 14. Phase 6 design
+
+Not implemented yet. These points should be settled before writing code.
+
+**Scope.** `code_helper`, `tool_creator`, `auto_programmer` and `self_edit`. `self_edit` changes only user-created tool scripts and settings, never the app's source.
+
+**Sandbox** (`src-tauri/src/sandbox/`):
+
+- `rquickjs` is a new dependency. CI must show that it builds on macOS and Windows.
+- Each run has limits on memory, stack, time (interrupt handler) and output size.
+- No module loading and no `std` or `os` modules.
+- Scripts see only an explicit, minimal `jarvis` object. Start with arguments in and a result out.
+- Scripts cannot call other tools. Allowing it later would require each such call to ask for its own confirmation.
+- Script output reaches the model, so it is treated as information, not as instructions.
+
+**Confirmation.**
+
+- Saving a script and running generated code happen in Rust through `with_consent` (`commands.rs`), so the webview cannot skip the question. What was allowed goes to `actions.log`.
+- Generated code asks before it runs, including saved user tools. This follows the rule in `CLAUDE.md`.
+- The dialog shows a summary and the code, or the change for an edit. The summary comes from the model, so the code is what the user approves.
+- Proposed: limit scripts to what `reviewable` (`automation.rs`) accepts, currently 1000 characters and 20 lines. If that is too small, Rust needs a read-only review window; do not raise the limit of the native dialog.
+- The dialog lock is held while the script runs, so the time limit must be short. The voice session closes if a tool takes more than 100 seconds.
+
+**Storage.**
+
+- User tools live in a new `user-tools.json` that only Rust writes, as with `google-accounts.json`. It is not added to `DocumentName`, so the webview cannot save a script without the dialog.
+- The `settings` document keeps the webview as its single writer. `self_edit` changes to settings go through `DocumentStore.update`, with an allowlist of the keys it may change and a confirmation.
+- The user can list and delete their tools in Settings. Names and code are rendered with DOM calls, never as HTML.
+
+**Registry.**
+
+- User tool names have a `user_` prefix, so they cannot replace a built-in tool.
+- Parameters are validated against the `JsonSchema` subset in `src/tools/types.ts`.
+- Decide whether a new tool is offered in the current voice session or from the next one. Proposed: the next one.
+- Limit the number of user tools and the length of their descriptions, which are sent to the model.
+
+**Rules and Telegram.**
+
+- Add the four tools to `RULE_EXCLUDED_TOOLS`. Also exclude every `user_` tool, which needs a prefix check because the list holds fixed names. Rules run unattended and each run asks.
+- Keep all of them out of `REMOTE_TOOLS`.
+
+**Tests.** `cargo test sandbox::` for the limits and the API, Vitest for registering user tools and for the rule exclusions, and a section in [TESTING_ON_MAC.md](TESTING_ON_MAC.md) for the real dialogs.
+
+**Estimate.** 1 week if scripts fit the native dialog. A review window would add a few days.
