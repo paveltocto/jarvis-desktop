@@ -4,6 +4,7 @@
 
 pub mod browser;
 pub mod google_accounts;
+pub mod guardian;
 pub mod oauth;
 pub mod system_stats;
 pub mod telegram;

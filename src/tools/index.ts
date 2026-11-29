@@ -23,6 +23,18 @@ import { spotifyControl } from "./builtin/spotify-control";
 import { systemMonitor } from "./builtin/system-monitor";
 import { unifiedCommunications } from "./builtin/unified-communications";
 import { youtubeVideo } from "./builtin/youtube-video";
+import { appMacro } from "./builtin/app-macro";
+import { cameraBus } from "./builtin/camera-bus";
+import { computerControl } from "./builtin/computer-control";
+import { computerSettings } from "./builtin/computer-settings";
+import { listApps } from "./builtin/list-apps";
+import { nativeUi } from "./builtin/native-ui";
+import { screenVision } from "./builtin/screen-vision";
+import { terminalAgent } from "./builtin/terminal-agent";
+import { visionGuardian } from "./builtin/vision-guardian";
+import { visualClick } from "./builtin/visual-click";
+import { whatsapp } from "./builtin/whatsapp";
+import { windowControl } from "./builtin/window-control";
 import { ToolRegistry } from "./registry";
 
 /** Builds the registry with every tool that has been ported so far. */
@@ -52,5 +64,17 @@ export function createToolRegistry(): ToolRegistry {
     .register(spotifyControl)
     .register(systemMonitor)
     .register(unifiedCommunications)
-    .register(youtubeVideo);
+    .register(youtubeVideo)
+    .register(appMacro)
+    .register(cameraBus)
+    .register(computerControl)
+    .register(computerSettings)
+    .register(listApps)
+    .register(nativeUi)
+    .register(screenVision)
+    .register(terminalAgent)
+    .register(visionGuardian)
+    .register(visualClick)
+    .register(whatsapp)
+    .register(windowControl);
 }

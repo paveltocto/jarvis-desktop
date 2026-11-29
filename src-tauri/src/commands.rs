@@ -6,19 +6,25 @@
 //! main thread.
 
 use crate::audio::{AudioError, AudioEvents, AudioService, InputDeviceInfo};
+use crate::automation::{self, AutomationError, InputRequest, ScreenShot};
 use crate::data::{self, DataDir, DataError};
 use crate::files::{self, FilesError};
 use crate::legacy_import;
-use crate::platform::{self, PlatformError, PlatformInfo, PrivacyPane};
+use crate::platform::{
+    self, AppInfo, FrontApp, PlatformError, PlatformInfo, PowerMode, PrivacyPane, ShellOutput,
+    WindowAction, WindowInfo,
+};
 use crate::reminders::{self, Reminder, ReminderError, Reminders};
 use crate::secrets::{self, SecretError};
 use crate::services::browser::{self, BrowserService};
 use crate::services::google_accounts::{AccountView, Connected, GoogleAccounts};
+use crate::services::guardian::Guardian;
 use crate::services::oauth::{self, OAuthError, Provider, TokenCache};
 use crate::services::system_stats::{self, ProcessSort, SystemStats};
 use crate::services::{telegram, youtube};
 use crate::shell::{self, ShortcutError, events};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
@@ -299,9 +305,24 @@ pub async fn browser_run(
     service.run(request).await
 }
 
-/// Keeps file confirmation dialogs one at a time.
+/// Keeps native confirmation dialogs one at a time.
 #[derive(Default)]
-pub struct FileDialogLock(Arc<Mutex<()>>);
+pub struct DialogLock(Arc<Mutex<()>>);
+
+/// Asks in a native dialog. It is opened by Rust so the webview cannot act
+/// without the user's answer. Blocks: never call it on the main thread.
+fn user_allows(app: &AppHandle, title: &str, message: &str) -> bool {
+    shell::show_main_window(app);
+    app.dialog()
+        .message(message)
+        .title(title)
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Allow".to_owned(),
+            "Cancel".to_owned(),
+        ))
+        .blocking_show()
+}
 
 fn file_roots(app: &AppHandle) -> Result<files::Roots, FilesError> {
     let paths = app.path();
@@ -338,7 +359,7 @@ pub async fn files_query(app: AppHandle, query: files::Query) -> Result<String, 
 #[tauri::command]
 pub async fn files_change(
     app: AppHandle,
-    lock: State<'_, FileDialogLock>,
+    lock: State<'_, DialogLock>,
     change: files::Change,
 ) -> Result<String, FilesError> {
     let roots = file_roots(&app)?;
@@ -346,17 +367,7 @@ pub async fn files_change(
     tauri::async_runtime::spawn_blocking(move || {
         let _one_at_a_time = lock.lock().map_err(task_error)?;
         let pending = files::plan(&roots, change)?;
-        shell::show_main_window(&app);
-        let allowed = app
-            .dialog()
-            .message(pending.summary.clone())
-            .title("JARVIS wants to change your files")
-            .kind(MessageDialogKind::Warning)
-            .buttons(MessageDialogButtons::OkCancelCustom(
-                "Allow".to_owned(),
-                "Cancel".to_owned(),
-            ))
-            .blocking_show();
+        let allowed = user_allows(&app, "JARVIS wants to change your files", &pending.summary);
         if !allowed {
             return Err(FilesError::Declined);
         }
@@ -373,4 +384,376 @@ pub async fn files_change(
     })
     .await
     .map_err(task_error)?
+}
+
+/* ------------------------------------------------------ computer control */
+
+/// Time for macOS to finish moving the focus between apps.
+const FOCUS_DELAY: Duration = Duration::from_millis(400);
+const APP_LAUNCH_DELAY: Duration = Duration::from_millis(1_500);
+
+async fn blocking<T: Send + 'static>(
+    task: impl FnOnce() -> Result<T, AutomationError> + Send + 'static,
+) -> Result<T, AutomationError> {
+    tauri::async_runtime::spawn_blocking(task)
+        .await
+        .map_err(|error| AutomationError::Invalid(format!("the task failed: {error}")))?
+}
+
+/// Runs `task` on the main thread, which key lookups on macOS require.
+fn on_main<T: Send + 'static>(
+    app: &AppHandle,
+    task: impl FnOnce() -> Result<T, PlatformError> + Send + 'static,
+) -> Result<T, AutomationError> {
+    let (sender, receiver) = mpsc::channel();
+    app.run_on_main_thread(move || {
+        let _ = sender.send(task());
+    })
+    .map_err(|error| AutomationError::Invalid(error.to_string()))?;
+    receiver
+        .recv()
+        .map_err(|error| AutomationError::Invalid(error.to_string()))?
+        .map_err(AutomationError::from)
+}
+
+/// Asks, runs `action` only on a yes, and records what was allowed.
+///
+/// The dialog lock is held until the action has finished. Otherwise the next
+/// dialog could open while an allowed key press or script is still running,
+/// and be answered by it instead of by the user. `prepare` runs under the
+/// same lock, before the dialog takes the focus, and returns what to ask.
+fn with_consent<P, T>(
+    app: &AppHandle,
+    title: &str,
+    prepare: impl FnOnce() -> Result<(String, P), AutomationError>,
+    action: impl FnOnce(P) -> Result<T, AutomationError>,
+) -> Result<T, AutomationError> {
+    let lock = Arc::clone(&app.state::<DialogLock>().0);
+    let _one_at_a_time = lock
+        .lock()
+        .map_err(|error| AutomationError::Invalid(error.to_string()))?;
+    let (summary, prepared) = prepare()?;
+    if !user_allows(app, title, &summary) {
+        return Err(AutomationError::Declined);
+    }
+    automation::record(&app.state::<DataDir>().0, reminders::now_ms(), &summary);
+    action(prepared)
+}
+
+/// Mirrored by `ComputerSetting` in `src/tools/types.ts`.
+#[derive(Debug, serde::Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ComputerSetting {
+    GetVolume,
+    SetVolume { percent: u8 },
+    SetMuted { muted: bool },
+    Brightness { steps: i8 },
+    DoNotDisturb { enabled: bool },
+    LowPower { enabled: bool },
+}
+
+const MAX_BRIGHTNESS_STEPS: i8 = 16;
+
+/// Returns the volume for `get_volume`, otherwise `null`.
+#[tauri::command]
+pub async fn computer_setting(
+    app: AppHandle,
+    setting: ComputerSetting,
+) -> Result<Option<u8>, AutomationError> {
+    blocking(move || {
+        let os = platform::current();
+        match setting {
+            ComputerSetting::GetVolume => return Ok(Some(os.get_volume()?)),
+            ComputerSetting::SetVolume { percent } => os.set_volume(percent)?,
+            ComputerSetting::SetMuted { muted } => os.set_muted(muted)?,
+            ComputerSetting::Brightness { steps } => {
+                let steps = steps.clamp(-MAX_BRIGHTNESS_STEPS, MAX_BRIGHTNESS_STEPS);
+                on_main(&app, move || platform::current().change_brightness(steps))?;
+            }
+            ComputerSetting::DoNotDisturb { enabled } => os.set_do_not_disturb(enabled)?,
+            ComputerSetting::LowPower { enabled } => os.set_power_mode(if enabled {
+                PowerMode::LowPower
+            } else {
+                PowerMode::Balanced
+            })?,
+        }
+        Ok(None)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_apps() -> Result<Vec<AppInfo>, AutomationError> {
+    blocking(|| Ok(platform::current().list_apps()?)).await
+}
+
+#[tauri::command]
+pub async fn list_windows() -> Result<Vec<WindowInfo>, AutomationError> {
+    blocking(|| Ok(platform::current().list_windows()?)).await
+}
+
+/// Closing can lose unsaved work, so it asks first.
+#[tauri::command]
+pub async fn window_action(
+    app: AppHandle,
+    id: u64,
+    action: WindowAction,
+) -> Result<(), AutomationError> {
+    blocking(move || {
+        let os = platform::current();
+        if action != WindowAction::Close {
+            return Ok(os.window_action(id, action)?);
+        }
+        with_consent(
+            &app,
+            "JARVIS wants to close a window",
+            || {
+                let window = os
+                    .list_windows()?
+                    .into_iter()
+                    .find(|window| window.id == id)
+                    .ok_or_else(|| {
+                        AutomationError::Invalid("that window is no longer open".to_owned())
+                    })?;
+                let summary = format!("Close \"{}\" of {}.", window.title, window.app_name);
+                Ok((summary, ()))
+            },
+            |()| Ok(os.window_action(id, action)?),
+        )
+    })
+    .await
+}
+
+/// The app that should receive the input: the one in front before JARVIS
+/// asked, unless that was JARVIS itself.
+fn other_app(front: Result<FrontApp, PlatformError>) -> Option<FrontApp> {
+    front.ok().filter(|front| front.pid != std::process::id())
+}
+
+/// Moves or types after the user allows it. The JARVIS window is hidden
+/// meanwhile, so the input can never press its own buttons. `open` names an
+/// app to bring to the front first.
+#[tauri::command]
+pub async fn input_perform(
+    app: AppHandle,
+    request: InputRequest,
+    open: Option<String>,
+) -> Result<String, AutomationError> {
+    blocking(move || {
+        let os = platform::current();
+        os.ensure_input_access()?;
+        let planned = automation::plan_input(request)?;
+        with_consent(
+            &app,
+            "JARVIS wants to use your mouse or keyboard",
+            || {
+                let before = other_app(os.frontmost_app());
+                let place = match (&open, &before) {
+                    (Some(name), _) => format!("In {}", automation::reviewable(name, "app name")?),
+                    (None, Some(front)) if planned.needs_target_app => {
+                        format!("In {}", front.name)
+                    }
+                    // The question must name the app that will get the keys.
+                    (None, None) if planned.needs_target_app => {
+                        return Err(AutomationError::Invalid(
+                            "no other app is in front to receive the keys; focus its window first"
+                                .to_owned(),
+                        ));
+                    }
+                    _ => "On your screen".to_owned(),
+                };
+                Ok((format!("{place}:\n\n{}", planned.summary), before))
+            },
+            |before| perform_input(&app, &planned, open.as_deref(), before),
+        )
+    })
+    .await
+}
+
+/// Sends allowed input with the JARVIS window out of the way.
+fn perform_input(
+    app: &AppHandle,
+    planned: &automation::PlannedInput,
+    open: Option<&str>,
+    before: Option<FrontApp>,
+) -> Result<String, AutomationError> {
+    let os = platform::current();
+    let window = app.get_webview_window("main");
+    let was_visible = window
+        .as_ref()
+        .is_some_and(|w| w.is_visible().unwrap_or(false));
+    if let Some(window) = &window {
+        let _ = window.hide();
+    }
+    let result = (|| {
+        match (open, &before) {
+            (Some(name), _) => {
+                os.open_app(name)?;
+                std::thread::sleep(APP_LAUNCH_DELAY);
+            }
+            (None, Some(front)) => os.activate_app(front.pid)?,
+            (None, None) => {}
+        }
+        std::thread::sleep(FOCUS_DELAY);
+        if planned.needs_target_app {
+            let front = other_app(os.frontmost_app());
+            let expected = front.as_ref().is_some_and(|front| match (open, &before) {
+                (Some(name), _) => same_app_name(name, &front.name),
+                (None, Some(before)) => before.pid == front.pid,
+                (None, None) => false,
+            });
+            if !expected {
+                return Err(AutomationError::Invalid(
+                    "the app that was meant to receive the keys did not come to the front, so nothing was typed"
+                        .to_owned(),
+                ));
+            }
+        }
+        let action = planned.action.clone();
+        on_main(app, move || platform::current().send_input(&action))?;
+        std::thread::sleep(FOCUS_DELAY);
+        Ok(planned.summary.clone())
+    })();
+    if was_visible && let Some(window) = &window {
+        // Showing takes the focus; give it back so the next keys arrive.
+        let after = other_app(os.frontmost_app());
+        let _ = window.show();
+        if let Some(front) = after {
+            let _ = os.activate_app(front.pid);
+        }
+    }
+    result
+}
+
+/// Process names are often shorter than app names ("Chrome" and "Google Chrome").
+fn same_app_name(asked: &str, process: &str) -> bool {
+    let (asked, process) = (asked.trim().to_lowercase(), process.to_lowercase());
+    !process.is_empty() && (asked.contains(&process) || process.contains(&asked))
+}
+
+#[tauri::command]
+pub async fn ui_script_run(app: AppHandle, script: String) -> Result<String, AutomationError> {
+    blocking(move || {
+        automation::reviewable(&script, "script")?;
+        with_consent(
+            &app,
+            "JARVIS wants to run an AppleScript",
+            || {
+                let summary =
+                    format!("A script can do anything you can do on this Mac.\n\n{script}");
+                Ok((summary, ()))
+            },
+            |()| Ok(platform::current().ui_script(&script)?),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn shell_run(app: AppHandle, command: String) -> Result<ShellOutput, AutomationError> {
+    blocking(move || {
+        automation::reviewable(&command, "command")?;
+        with_consent(
+            &app,
+            "JARVIS wants to run a terminal command",
+            || Ok((format!("It runs in your home folder.\n\n{command}"), ())),
+            |()| Ok(platform::current().run_shell(&command)?),
+        )
+    })
+    .await
+}
+
+/// Opens the chat with the text filled in and presses Return, only if
+/// WhatsApp is the app in front. `false`: the draft is open but not sent.
+#[tauri::command]
+pub async fn whatsapp_send(
+    app: AppHandle,
+    phone: String,
+    text: String,
+) -> Result<bool, AutomationError> {
+    blocking(move || {
+        let os = platform::current();
+        os.ensure_input_access()?;
+        let phone = automation::phone_number(&phone)?;
+        automation::reviewable(&text, "message")?;
+        let url = automation::whatsapp_url(&phone, &text)?;
+        with_consent(
+            &app,
+            "JARVIS wants to send a WhatsApp message",
+            || Ok((format!("To +{phone}:\n\n{text}"), ())),
+            |()| send_whatsapp(&app, url),
+        )
+    })
+    .await
+}
+
+fn send_whatsapp(app: &AppHandle, url: String) -> Result<bool, AutomationError> {
+    let os = platform::current();
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|error| AutomationError::Invalid(format!("could not open WhatsApp: {error}")))?;
+    // WhatsApp may need to start and load the chat.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let in_front = || {
+        os.frontmost_app()
+            .is_ok_and(|front| front.name.to_lowercase().contains("whatsapp"))
+    };
+    while !in_front() {
+        if Instant::now() >= deadline {
+            return Ok(false);
+        }
+        std::thread::sleep(FOCUS_DELAY);
+    }
+    std::thread::sleep(APP_LAUNCH_DELAY);
+    if !in_front() {
+        return Ok(false);
+    }
+    let (modifiers, key) = automation::parse_keys("return")?;
+    on_main(app, move || {
+        platform::current().send_input(&platform::InputAction::KeyCombo { modifiers, key })
+    })?;
+    Ok(true)
+}
+
+/// `hide_self` keeps the JARVIS window out of the picture.
+#[tauri::command]
+pub async fn screen_capture(
+    app: AppHandle,
+    monitor: usize,
+    hide_self: bool,
+    max_width: u32,
+) -> Result<ScreenShot, AutomationError> {
+    blocking(move || {
+        let os = platform::current();
+        let window = app
+            .get_webview_window("main")
+            .filter(|w| hide_self && w.is_visible().unwrap_or(false));
+        let before = window.as_ref().map(|_| os.frontmost_app());
+        if let Some(window) = &window {
+            let _ = window.hide();
+            std::thread::sleep(FOCUS_DELAY);
+        }
+        let captured = os.capture_screen(monitor);
+        if let Some(window) = &window {
+            let _ = window.show();
+            if let Some(front) = before.and_then(other_app) {
+                let _ = os.activate_app(front.pid);
+            }
+        }
+        automation::encode_screen(captured?, max_width)
+    })
+    .await
+}
+
+/// Starts (with an interval) or stops the screen watching timer. Returns the
+/// interval in use. The webview asks the user before starting it.
+#[tauri::command]
+pub fn guardian_set(
+    app: AppHandle,
+    guardian: State<'_, Guardian>,
+    seconds: Option<u64>,
+) -> Option<u64> {
+    let active = guardian.set(seconds, Instant::now());
+    shell::set_watching(&app, active.is_some());
+    active
 }

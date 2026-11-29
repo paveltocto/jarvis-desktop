@@ -71,6 +71,12 @@ To add an OS feature: add a method to the `Platform` trait with an `Unsupported`
 
 `tauri.macos.conf.json` is merged over `tauri.conf.json` on macOS. Arrays are replaced rather than merged, so a change to the window definition must be made in both files.
 
+### Computer control and vision
+
+- Mouse and keyboard input, AppleScript, shell commands, WhatsApp and closing a window run only through `with_consent` in `commands.rs`: Rust opens the dialog and holds the dialog lock until the action ends. Keep new actions of this kind there, out of `REMOTE_TOOLS`, and in `RULE_EXCLUDED_TOOLS`.
+- `src/vision/` holds OCR, gestures, the camera and the screen guardian. The camera and the guardian are never turned on without the user's confirmation and are always shown in the window. The guardian timer is in Rust.
+- OCR and MediaPipe files are served by the app: `scripts/vision-assets.mjs` (run by `pnpm dev` and `pnpm build`) fills the ignored `public/vendor/`.
+
 ### Storage and scheduling
 
 - Each JSON document in the app data folder has a single writer.

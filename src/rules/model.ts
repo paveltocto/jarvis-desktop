@@ -22,7 +22,20 @@ export interface Rule {
 export type RulesDocument = Rule[];
 
 /** Tools a rule may never run. `shutdown_jarvis` asks the user anyway; `rules_engine` must not edit itself. */
-export const RULE_EXCLUDED_TOOLS: readonly string[] = ["shutdown_jarvis", "rules_engine"];
+export const RULE_EXCLUDED_TOOLS: readonly string[] = [
+  "shutdown_jarvis",
+  "rules_engine",
+  // Rules run unattended: these act on the computer or look at the user.
+  "app_macro",
+  "camera_bus",
+  "computer_control",
+  "native_ui",
+  "screen_vision",
+  "terminal_agent",
+  "vision_guardian",
+  "visual_click",
+  "whatsapp",
+];
 
 export const MAX_RULES = 50;
 export const MAX_RULE_NAME_CHARS = 60;

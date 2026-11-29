@@ -3,6 +3,7 @@ node_modules/
 
 # Build output
 dist/
+public/vendor/
 src-tauri/target/
 src-tauri/gen/
 

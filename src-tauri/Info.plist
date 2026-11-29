@@ -5,6 +5,10 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>JARVIS listens for "Hey JARVIS" on this Mac and streams your voice to Gemini only after the wake word.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>JARVIS uses the camera only after you turn it on, to answer questions about what it sees and to read hand gestures.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>JARVIS controls other apps when you ask it to. Scripts and key presses ask you first.</string>
   <key>NSDesktopFolderUsageDescription</key>
   <string>JARVIS works with files on your Desktop when you ask it to. Every change asks you first.</string>
   <key>NSDocumentsFolderUsageDescription</key>

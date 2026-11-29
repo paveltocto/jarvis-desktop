@@ -49,6 +49,18 @@
         </div>
       </header>
 
+      <div id="watching" class="watching" role="status" hidden>
+        <div id="watching-screen" class="watching-row" hidden>
+          <span id="watching-screen-text"></span>
+          <button id="stop-watching" class="text-button danger" type="button">Stop</button>
+        </div>
+        <div id="watching-camera" class="watching-row" hidden>
+          <video id="camera-preview" class="camera-preview" muted playsinline></video>
+          <span id="watching-camera-text"></span>
+          <button id="stop-camera" class="text-button danger" type="button">Stop</button>
+        </div>
+      </div>
+
       <div
         id="approval"
         class="approval"
@@ -162,6 +174,17 @@
             tabindex="-1"
           >
             Services
+          </button>
+          <button
+            id="tab-permissions"
+            class="tab"
+            type="button"
+            role="tab"
+            aria-controls="panel-permissions"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Access
           </button>
         </div>
         <form id="settings-form" class="settings-form">
@@ -294,6 +317,33 @@
                 control Spotify.
               </p>
               <div id="services" class="services"></div>
+            </div>
+
+            <div
+              id="panel-permissions"
+              class="tab-panel"
+              role="tabpanel"
+              aria-labelledby="tab-permissions"
+              hidden
+            >
+              <p class="muted small">
+                macOS asks for each permission the first time JARVIS needs it. Open a page below to
+                allow or remove it. Screen Recording applies after restarting JARVIS.
+              </p>
+              <div class="button-stack">
+                <button class="secondary-button" type="button" data-privacy="accessibility">
+                  Accessibility (mouse, keyboard, windows)…
+                </button>
+                <button class="secondary-button" type="button" data-privacy="screenRecording">
+                  Screen Recording (screen vision)…
+                </button>
+                <button class="secondary-button" type="button" data-privacy="camera">
+                  Camera…
+                </button>
+                <button class="secondary-button" type="button" data-privacy="microphone">
+                  Microphone…
+                </button>
+              </div>
             </div>
           </div>
           <div class="settings-footer">

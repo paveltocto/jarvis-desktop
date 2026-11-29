@@ -114,3 +114,33 @@ cd src-tauri && cargo test live_ -- --ignored
 - [ ] Discord webhook: a message arrives only after confirming.
 - [ ] Telegram: save the bot token and chat id, tick **Answer my Telegram messages** and Save. A message gets a reply, also with the window hidden. A message from another account gets nothing.
 - [ ] "Dame el resumen de la mañana".
+
+## Phase 4: macOS integration
+
+Grant permissions from Settings › Access when macOS asks. With `pnpm tauri dev`, macOS may attribute them to the terminal.
+
+- [ ] Without Accessibility, "escribe hola" says it is not allowed and nothing is typed.
+- [ ] Volume, mute and unmute work. On an HDMI or similar output, JARVIS says the volume cannot be controlled.
+- [ ] Brightness up and down work on the built-in display.
+- [ ] Do Not Disturb without the shortcuts explains how to create them; with "JARVIS Focus On" and "JARVIS Focus Off" it works.
+- [ ] Low Power Mode shows the macOS password prompt; cancelling it is reported as not done.
+- [ ] "¿Qué ventanas tengo abiertas?", then focus, minimize and maximize one. Closing asks first.
+- [ ] With TextEdit in front, "escribe hola mundo": the dialog names TextEdit and shows the text. **Cancel** types nothing; **Allow** types it into TextEdit, and the JARVIS window comes back.
+- [ ] Clicking at a position works on a Retina display and on a second display, including one to the left of the main one.
+- [ ] A key shortcut such as `cmd+n` works, also with a non-US keyboard layout, and does not crash the app.
+- [ ] Ask for two actions at once (a key press and a terminal command): two dialogs appear one after the other, and the first action does not answer the second.
+- [ ] "Ejecuta `ls` en la terminal": the dialog shows the command; the output is read back. `sleep 120` is stopped after 60 s.
+- [ ] A short AppleScript through `native_ui` runs only after **Allow**.
+- [ ] WhatsApp: to your own number, the message is sent after **Allow**. With WhatsApp not installed, JARVIS says it was not sent.
+- [ ] `actions.log` in the app data folder lists only what was allowed.
+
+## Phase 5: vision and gestures
+
+- [ ] Without Screen Recording, "¿qué hay en mi pantalla?" says it cannot see it. After allowing and restarting, it describes it.
+- [ ] "Haz clic en <visible text>" clicks the right place on a Retina display. Repeated text asks which one.
+- [ ] OCR works in the built app (no CSP errors in the Web Inspector console).
+- [ ] "Vigila mi pantalla": a question appears. After confirming, the window shows the banner and the menu bar shows 👁. Provoke an error dialog: it is reported once, also with the window hidden. **Stop** removes both. After a restart it is off.
+- [ ] "Enciende la cámara": the macOS prompt appears, the preview shows, and **Stop** turns off the camera light.
+- [ ] "¿Qué ves?" with the camera on.
+- [ ] Gestures: two fingers up starts a conversation, an open palm ends it, a closed fist mutes. Note the CPU use, and false positives while talking with your hands.
+- [ ] Check the six Settings tabs and the banner at the smallest window size.

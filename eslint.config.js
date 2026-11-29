@@ -3,7 +3,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist/", "src-tauri/", "coverage/"] },
+  { ignores: ["dist/", "src-tauri/", "coverage/", "public/"] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
@@ -12,7 +12,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["*.config.{js,ts}"],
+    files: ["*.config.{js,ts}", "scripts/*.mjs"],
     languageOptions: { globals: { ...globals.node } },
   },
 );

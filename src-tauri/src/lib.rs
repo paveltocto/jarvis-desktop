@@ -5,6 +5,7 @@
 //! the operating system. OS-specific code lives only in [`platform`].
 
 pub mod audio;
+pub mod automation;
 pub mod commands;
 pub mod data;
 pub mod files;
@@ -32,7 +33,7 @@ pub fn run() {
         .manage(audio::AudioService::new())
         .manage(shell::VoiceShortcut::default())
         .manage(services::oauth::TokenCache::default())
-        .manage(commands::FileDialogLock::default())
+        .manage(commands::DialogLock::default())
         // Closing the window only hides it: JARVIS keeps listening until the
         // user quits from the tray.
         .on_window_event(|window, event| {
@@ -53,6 +54,9 @@ pub fn run() {
             ));
             reminders::spawn_scheduler(app.handle().clone(), reminders, data_dir.clone());
             services::telegram::spawn_listener(app.handle().clone(), data_dir);
+            let guardian = services::guardian::Guardian::default();
+            app.manage(guardian.clone());
+            services::guardian::spawn_timer(app.handle().clone(), guardian);
             shell::setup_tray(app)?;
             shell::register_voice_shortcut(app.handle());
             Ok(())
@@ -84,6 +88,16 @@ pub fn run() {
             commands::browser_run,
             commands::files_query,
             commands::files_change,
+            commands::computer_setting,
+            commands::list_apps,
+            commands::list_windows,
+            commands::window_action,
+            commands::input_perform,
+            commands::ui_script_run,
+            commands::shell_run,
+            commands::whatsapp_send,
+            commands::screen_capture,
+            commands::guardian_set,
             commands::voice_shortcut_set,
             commands::data_read,
             commands::data_write,

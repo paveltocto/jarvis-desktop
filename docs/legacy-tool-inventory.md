@@ -27,42 +27,42 @@ Parameter schemas for all 66 tools are in [`legacy/tool-parameters.json`](legacy
 
 ## Core, voice and UI
 
-| Tool                | Legacy status | Decision | Phase | Notes                                                                                                                                                                                 |
-| ------------------- | ------------- | -------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_current_time`  | Working       | Port     | 0     | **Done.** Pure TypeScript; first tool in the registry.                                                                                                                                |
-| `sleep_mode`        | Working       | Redesign | 1     | **Done.** Replaced by the `idle` voice state with local "Hey JARVIS" detection (openWakeWord). Legacy used Vosk and matched "jarvis" anywhere in the text.                            |
-| `shutdown_jarvis`   | Working       | Port     | 2     | **Done.** Asks the user to confirm in the window; the app does not quit on the model’s word.                                                                                          |
-| `jarvis_ui_control` | Working       | Port     | 2     | **Done.** `show`, `hide` and `list` for the widgets clock, weather, reminders and goals. Legacy widget names are not kept.                                                            |
-| `show_hologram`     | Working       | Port     | 2     | Renders HTML or a URL in an overlay window. HTML must be sandboxed.                                                                                                                   |
-| `activate_protocol` | Working       | Port     | 2     | **Done.** Reads the `protocols` document. Protocols are created with `save_protocol` and removed from Settings or with `remove_protocol`; "Import protocols…" merges the legacy file. |
-| `save_memory`       | Working       | Port     | 2     | **Done.** Stored as `memory.json` in the legacy layout. Settings → "Import memory…" merges the legacy `memory/long_term.json`.                                                        |
-| `camera_bus`        | Working       | Port     | 5     |                                                                                                                                                                                       |
+| Tool                | Legacy status | Decision | Phase | Notes                                                                                                                                                                                                               |
+| ------------------- | ------------- | -------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_current_time`  | Working       | Port     | 0     | **Done.** Pure TypeScript; first tool in the registry.                                                                                                                                                              |
+| `sleep_mode`        | Working       | Redesign | 1     | **Done.** Replaced by the `idle` voice state with local "Hey JARVIS" detection (openWakeWord). Legacy used Vosk and matched "jarvis" anywhere in the text.                                                          |
+| `shutdown_jarvis`   | Working       | Port     | 2     | **Done.** Asks the user to confirm in the window; the app does not quit on the model’s word.                                                                                                                        |
+| `jarvis_ui_control` | Working       | Port     | 2     | **Done.** `show`, `hide` and `list` for the widgets clock, weather, reminders and goals. Legacy widget names are not kept.                                                                                          |
+| `show_hologram`     | Working       | Port     | 2     | Renders HTML or a URL in an overlay window. HTML must be sandboxed.                                                                                                                                                 |
+| `activate_protocol` | Working       | Port     | 2     | **Done.** Reads the `protocols` document. Protocols are created with `save_protocol` and removed from Settings or with `remove_protocol`; "Import protocols…" merges the legacy file.                               |
+| `save_memory`       | Working       | Port     | 2     | **Done.** Stored as `memory.json` in the legacy layout. Settings → "Import memory…" merges the legacy `memory/long_term.json`.                                                                                      |
+| `camera_bus`        | Working       | Port     | 5     | **Done**, not yet tried with a camera. Turned on only after confirmation, with its picture shown while on. `look` asks Gemini about a frame. New: hand gestures with MediaPipe (start or end a conversation, mute). |
 
 ## System control
 
-| Tool                 | Legacy status | Decision | Phase | Notes                                                                                                     |
-| -------------------- | ------------- | -------- | ----- | --------------------------------------------------------------------------------------------------------- |
-| `open_app`           | Working       | Port     | 1     | **Done.** macOS: `open -a`. Platform capability `open_app`.                                               |
-| `weather_report`     | Working       | Port     | 1     | **Done.** wttr.in JSON API, no API key.                                                                   |
-| `system_monitor`     | Working       | Port     | 3     | **Done**, except battery level, which `sysinfo` does not provide. CPU, memory, disks and top processes.   |
-| `window_control`     | Working       | Port     | 4     | Capability `windows`.                                                                                     |
-| `computer_settings`  | Working       | Merge    | 4     | Merged with `contextual_control` into one settings tool (volume, brightness, Do Not Disturb, power mode). |
-| `contextual_control` | Working       | Merge    | 4     | See `computer_settings`.                                                                                  |
-| `computer_control`   | Working       | Port     | 4     | Mouse, keyboard, screenshots. `enigo` + `xcap`.                                                           |
-| `app_macro`          | Working       | Port     | 4     |                                                                                                           |
-| `native_ui`          | Working       | Redesign | 4     | Legacy uses `pywinauto` (Windows only). macOS: AppleScript/JXA through capability `ui_scripting`.         |
-| `terminal_agent`     | Working       | Port     | 4     | macOS: `zsh`. Requires user confirmation before running. Legacy ran commands without confirmation.        |
-| `windows_settings`   | Stub          | Defer    | 8     | Windows registry and display settings. Revisit with the Windows platform.                                 |
-| `desktop_control`    | Stub          | Defer    | —     | Overlaps with `computer_control` and `file_controller`.                                                   |
+| Tool                 | Legacy status | Decision | Phase | Notes                                                                                                                                                                                                                           |
+| -------------------- | ------------- | -------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open_app`           | Working       | Port     | 1     | **Done.** macOS: `open -a`. Platform capability `open_app`.                                                                                                                                                                     |
+| `weather_report`     | Working       | Port     | 1     | **Done.** wttr.in JSON API, no API key.                                                                                                                                                                                         |
+| `system_monitor`     | Working       | Port     | 3     | **Done**, except battery level, which `sysinfo` does not provide. CPU, memory, disks and top processes.                                                                                                                         |
+| `window_control`     | Working       | Port     | 4     | **Done**, not yet tried on a real Mac with permissions. `list`, `focus`, `minimize`, `maximize`, `close` (asks in a native dialog). `xcap` lists the windows; fixed AppleScript acts on them.                                   |
+| `computer_settings`  | Working       | Merge    | 4     | **Done**, not yet tried by hand. Volume, mute, brightness (key steps, not a percentage), Do Not Disturb (needs two user-made shortcuts) and Low Power Mode (administrator prompt).                                              |
+| `contextual_control` | Working       | Merge    | 4     | **Done**: merged into `computer_settings`.                                                                                                                                                                                      |
+| `computer_control`   | Working       | Port     | 4     | **Done**, not yet tried on a real Mac with permissions. Click, move, scroll, type and key presses with `enigo`; Rust asks in a native dialog before each one. Screenshots are `screen_vision`. No window or form-field actions. |
+| `app_macro`          | Working       | Port     | 4     | **Done**, redesigned: opens an app and presses one of a fixed set of standard shortcuts, after confirmation. No font or menu actions.                                                                                           |
+| `native_ui`          | Working       | Redesign | 4     | **Done**: runs an AppleScript that the user reads and allows in a native dialog (at most 1000 characters). No JXA.                                                                                                              |
+| `terminal_agent`     | Working       | Port     | 4     | **Done**. `zsh` in the home folder, 60 s limit, bounded output. Rust shows the command in a native dialog first and logs what was allowed to `actions.log`.                                                                     |
+| `windows_settings`   | Stub          | Defer    | 8     | Windows registry and display settings. Revisit with the Windows platform.                                                                                                                                                       |
+| `desktop_control`    | Stub          | Defer    | —     | Overlaps with `computer_control` and `file_controller`.                                                                                                                                                                         |
 
 ## Vision
 
-| Tool              | Legacy status | Decision | Phase | Notes                                                               |
-| ----------------- | ------------- | -------- | ----- | ------------------------------------------------------------------- |
-| `screen_vision`   | Working       | Port     | 5     |                                                                     |
-| `screen_process`  | Working       | Merge    | 5     | Duplicate of `screen_vision` (same handler in legacy).              |
-| `vision_guardian` | Working       | Port     | 5     | Background screen analysis. Must be opt-in and visible to the user. |
-| `visual_click`    | Working       | Port     | 5     | OCR with `tesseract.js`.                                            |
+| Tool              | Legacy status | Decision | Phase | Notes                                                                                                                                                           |
+| ----------------- | ------------- | -------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `screen_vision`   | Working       | Port     | 5     | **Done**, not yet tried on a real Mac with permissions. One screenshot, answered by a Gemini vision model.                                                      |
+| `screen_process`  | Working       | Merge    | 5     | **Done**: merged into `screen_vision`.                                                                                                                          |
+| `vision_guardian` | Working       | Port     | 5     | **Done**, not yet tried on a real Mac. Off after every start; enabling asks first. Rust timer, window banner and menu bar mark while on.                        |
+| `visual_click`    | Working       | Port     | 5     | **Done**, not yet tried on a real Mac. `tesseract.js` (English and Spanish, bundled) finds visible text on the main display; the click asks in a native dialog. |
 
 ## Files and documents
 
@@ -86,9 +86,9 @@ Parameter schemas for all 66 tools are in [`legacy/tool-parameters.json`](legacy
 
 | Tool                     | Legacy status | Decision  | Phase | Notes                                                                                                                                                                    |
 | ------------------------ | ------------- | --------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `unified_communications` | Working       | Port      | 3     | **Done** for Telegram (own chat only) and Discord (own webhook), both after confirmation; `email` opens a draft. WhatsApp waits for phase 4.                             |
+| `unified_communications` | Working       | Port      | 3     | **Done** for Telegram (own chat only) and Discord (own webhook), both after confirmation; `email` opens a draft. WhatsApp is the separate `whatsapp` tool.               |
 | `send_message`           | Missing       | Merge     | 3     | **Done**: merged into `unified_communications`.                                                                                                                          |
-| `whatsapp`               | Working       | Redesign  | 4     | macOS: `whatsapp://send` URL scheme plus key press.                                                                                                                      |
+| `whatsapp`               | Working       | Redesign  | 4     | **Done**, not yet tried with WhatsApp. `whatsapp://send` plus Return, after a native dialog; Return is pressed only if WhatsApp is in front. Delivery cannot be checked. |
 | `gmail_control`          | Stub          | Implement | 3     | **Done**, not yet tried with a real account. Unread, search, read and send (after confirmation), across several Google accounts; the user brings their own OAuth client. |
 | `google_calendar`        | Stub          | Implement | 3     | **Done**, not yet tried with a real account. List, create and delete on the primary calendar of each Google account; changes need confirmation and name the account.     |
 | `google_drive`           | Stub          | Defer     | —     |                                                                                                                                                                          |
