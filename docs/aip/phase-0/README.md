@@ -30,6 +30,8 @@ The plan being audited is [AIP_PHASED_PLAN.md](../../AIP_PHASED_PLAN.md).
 
 ## Findings
 
+**Update:** F-01, F-03 and F-05 were addressed after the audit; see [MIGRATION_PLAN section 15](../../MIGRATION_PLAN.md#15-fixes-from-the-aip-phase-0-audit), which also lists what remains. Their text below, and the other audit documents, describe commit `ee4cfbd`. The fixes are not verified in the running app.
+
 Severity reflects impact if the described path is taken. All come from static analysis unless stated.
 
 ### High
@@ -63,7 +65,7 @@ Severity reflects impact if the described path is taken. All come from static an
 2. **Where the provider and orchestrator run.** The webview CSP does not allow Ollama, and a webview request would also be subject to Ollama's origin checks (not tested). macOS throttles hidden-window timers, and the repository puts long-running work in Rust. Decide Rust or TypeScript before writing the interface.
 3. **`Local Only` is wider than the text model.** Audio, vision, `googleSearch`, Telegram, wttr.in and every web tool leave the machine. Define whether the mode covers inference only or all egress, and test it in Rust as well as under the CSP.
 4. **Reuse:** `src/llm/chat.ts` already defines messages, tool calls and a timeout in the OpenAI format. It lacks streaming, cancellation, health and structured output.
-5. **Fix first:** F-01, F-03 and F-05 are small, independent changes that lower risk before any autonomy work. F-02 needs the Phase 4 data policy, or an interim confirmation.
+5. **Fix first:** F-01, F-03 and F-05 are small, independent changes that lower risk before any autonomy work (since addressed, see above). F-02 needs the Phase 4 data policy, or an interim confirmation.
 
 ## Open items for the owner
 

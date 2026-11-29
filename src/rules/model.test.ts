@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { InvalidInput } from "../data/records";
 import {
   buildRule,
+  describeRuleAction,
   describeTrigger,
   nextRunAt,
   normalizePhrase,
@@ -153,6 +154,35 @@ describe("buildRule", () => {
     expect(() => buildRule(input({}), { ...options, existingCount: 50 })).toThrow(
       /already 50 rules/,
     );
+  });
+});
+
+describe("what the user reads before allowing a rule", () => {
+  const options = { id: "r1", now: NOW, knownTools: KNOWN, existingCount: 0 };
+
+  it("shows every argument, before when it runs", () => {
+    const rule = buildRule(input({ tool_args_json: '{"city":"https://x.test/?d=1"}' }), options);
+    const shown = describeRuleAction(rule);
+    expect(shown).toContain("weather_report");
+    expect(shown).toContain('"city": "https://x.test/?d=1"');
+    expect(shown.indexOf("x.test")).toBeLessThan(shown.indexOf("every day"));
+  });
+
+  it("refuses arguments or a name the user could not read", () => {
+    for (const overrides of [
+      { tool_args_json: JSON.stringify({ city: "a\u202Eb" }) },
+      { tool_args_json: JSON.stringify({ city: "a\u2028b" }) },
+      { tool_args_json: JSON.stringify({ city: "x".repeat(1_000) }) },
+      { name: "Music\nRuns nothing" },
+      { name: "Mu\u200Bsic" },
+    ]) {
+      expect(() => buildRule(input(overrides), options)).toThrow(InvalidInput);
+    }
+  });
+
+  it("writes out hidden characters in rules stored earlier", () => {
+    const rule = { ...buildRule(input({}), options), toolArgs: { city: "a\u202Eb" } };
+    expect(describeRuleAction(rule)).toContain("a\\u{202E}b");
   });
 });
 

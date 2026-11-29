@@ -81,7 +81,7 @@ export class WidgetPanel {
   refresh(): void {
     if (this.#visible.includes("clock")) this.#drawClock();
     if (this.#visible.includes("reminders")) void this.#drawReminders();
-    if (this.#visible.includes("goals")) void this.#drawGoals();
+    if (this.#visible.includes("goals")) void this.drawGoals();
     if (this.#visible.includes("tasks")) void this.drawTasks();
     if (this.#visible.includes("weather")) void this.#drawWeather();
   }
@@ -122,7 +122,7 @@ export class WidgetPanel {
     }
   }
 
-  async #drawGoals(): Promise<void> {
+  async drawGoals(): Promise<void> {
     const body = this.#bodies.get("goals");
     if (!body) return;
     try {

@@ -61,7 +61,7 @@ The system instruction is rebuilt for each session and includes stored memory, p
 
 One `ToolDefinition` per file in `src/tools/builtin/`, registered in `src/tools/index.ts`. Names are `snake_case`; descriptions are English text for the model. `ToolRegistry` only offers a tool when the current OS is in `platforms` and every capability in `requires` is reported by Rust. Tools return `ok()` or `fail()` and reach the outside world only through `ToolContext`; tests use `testContext()` from `src/tools/testing/context.ts` with overrides. A new `ToolContext` service must be added there and in `App.#toolContext()`.
 
-Quitting, rule creation, sending messages or email and calendar changes only show a confirmation in the window, so the tool result must not claim the action already happened (use `askUser` in `src/tools/approval.ts`).
+Quitting, rule creation, sending messages or email, calendar changes and saving text that reaches later system instructions (memory, profile, goals, protocols) only show a confirmation in the window, so the tool result must not claim the action already happened (use `askUser` in `src/tools/approval.ts`). The question must show everything that will be stored or run; check that text with `src/data/review.ts`.
 
 Backend services that need a private credential or are blocked by CORS live in `src-tauri/src/services/` (OAuth, Telegram, YouTube, the Chrome controller, system figures). Google tools choose accounts through `src/google/accounts.ts`: reads cover all of them, and a write never guesses which. Telegram messages can only run the tools in `REMOTE_TOOLS` (`src/remote/telegram-agent.ts`); do not add one that touches files, mail or the browser.
 
@@ -95,5 +95,6 @@ To add an OS feature: add a method to the `Platform` trait with an `Unsupported`
 - The scheduler thread in `reminders.rs` ticks every 15 s. It fires reminders and, through `rules.rs`, reads the rules document and emits `rule:due`. The webview runs the action and advances `nextRunAtMs`. Runs more than two minutes late are skipped.
 - Phrase rules are matched in the webview against Gemini's input transcription. Rules cannot run the tools in `RULE_EXCLUDED_TOOLS`.
 - API keys live only in the OS credential store.
+- `audit.rs` owns `actions.log` (answers and outcomes of Rust dialogs, plus window answers and tool runs reported by the webview without arguments) and the logger. `jarvis.log` keeps only JARVIS's own `log::` messages: never log secrets, URLs with tokens or file contents.
 
 Text from stored data is rendered with DOM calls, never as HTML.

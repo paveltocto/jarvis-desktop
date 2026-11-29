@@ -6,6 +6,7 @@
 //! main thread.
 
 use crate::audio::{AudioError, AudioEvents, AudioService, InputDeviceInfo};
+use crate::audit::{self, Event};
 use crate::automation::{self, AutomationError, InputRequest, ScreenShot};
 use crate::data::{self, DataDir, DataError};
 use crate::files::{self, FilesError};
@@ -373,12 +374,14 @@ pub async fn files_change(
     tauri::async_runtime::spawn_blocking(move || {
         let _one_at_a_time = lock.lock().map_err(task_error)?;
         let pending = files::plan(&roots, change)?;
-        let allowed = user_allows(&app, "JARVIS wants to change your files", &pending.summary);
-        if !allowed {
+        let title = "JARVIS wants to change your files";
+        let summary = pending.summary.clone();
+        if !user_allows(&app, title, &summary) {
+            record(&app, Event::Declined, &summary);
             return Err(FilesError::Declined);
         }
-        log::info!("file change allowed: {}", pending.summary);
-        match pending.apply()? {
+        record(&app, Event::Allowed, &summary);
+        let result = pending.apply().and_then(|step| match step {
             files::Step::Done(text) => Ok(text),
             files::Step::Open(path) => {
                 app.opener()
@@ -386,10 +389,41 @@ pub async fn files_change(
                     .map_err(task_error)?;
                 Ok(format!("Opened {}.", path.display()))
             }
-        }
+        });
+        record_outcome(&app, title, &result);
+        result
     })
     .await
     .map_err(task_error)?
+}
+
+fn record(app: &AppHandle, event: Event, summary: &str) {
+    audit::record(
+        &app.state::<DataDir>().0,
+        reminders::now_ms(),
+        event,
+        summary,
+    );
+}
+
+/// Records how an allowed action ended. It comes right after its `allowed`
+/// entry, because the dialog lock is still held. Results are not stored.
+fn record_outcome<T, E: std::fmt::Display>(app: &AppHandle, title: &str, result: &Result<T, E>) {
+    match result {
+        Ok(_) => record(app, Event::Finished, title),
+        Err(error) => record(app, Event::Failed, &format!("{title}: {error}")),
+    }
+}
+
+/// A question answered in the window, or a tool run, for the audit trail.
+#[tauri::command]
+pub async fn audit_record(
+    dir: State<'_, DataDir>,
+    event: audit::WindowEvent,
+    subject: String,
+) -> Result<(), String> {
+    audit::record_from_window(&dir.0, reminders::now_ms(), event, &subject);
+    Ok(())
 }
 
 /* -------------------------------------------------------------- hologram */
@@ -455,7 +489,7 @@ fn on_main<T: Send + 'static>(
         .map_err(AutomationError::from)
 }
 
-/// Asks, runs `action` only on a yes, and records what was allowed.
+/// Asks, runs `action` only on a yes, and records the answer and the outcome.
 ///
 /// The dialog lock is held until the action has finished. Otherwise the next
 /// dialog could open while an allowed key press or script is still running,
@@ -473,10 +507,13 @@ fn with_consent<P, T>(
         .map_err(|error| AutomationError::Invalid(error.to_string()))?;
     let (summary, prepared) = prepare()?;
     if !user_allows(app, title, &summary) {
+        record(app, Event::Declined, &summary);
         return Err(AutomationError::Declined);
     }
-    automation::record(&app.state::<DataDir>().0, reminders::now_ms(), &summary);
-    action(prepared)
+    record(app, Event::Allowed, &summary);
+    let result = action(prepared);
+    record_outcome(app, title, &result);
+    result
 }
 
 /// Mirrored by `ComputerSetting` in `src/tools/types.ts`.
