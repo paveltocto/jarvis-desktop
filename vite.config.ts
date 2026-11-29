@@ -22,6 +22,8 @@ export default defineConfig({
   build: {
     // WKWebView on macOS 11+ and WebView2 on Windows both support ES2022.
     target: "es2022",
+    // The main window and the hologram window.
+    rolldownOptions: { input: ["index.html", "hologram.html"] },
   },
   test: {
     environment: "node",

@@ -123,6 +123,18 @@ export function testContext(overrides: Partial<ToolContext> = {}): ToolContext {
     },
     messaging: { telegram: () => Promise.reject(new Error("no network in tests")) },
     approvals: { request: () => Promise.reject(new Error("no UI in tests")) },
+    scripts: {
+      run: () => Promise.reject(new Error("no sandbox in tests")),
+      listTools: async () => [],
+      saveTool: () => Promise.reject(new Error("no sandbox in tests")),
+      removeTool: () => Promise.reject(new Error("no sandbox in tests")),
+      runTool: () => Promise.reject(new Error("no sandbox in tests")),
+    },
+    hologram: {
+      show: () => Promise.reject(new Error("no window in tests")),
+      close: () => Promise.reject(new Error("no window in tests")),
+    },
+    settings: { change: () => Promise.reject(new Error("no UI in tests")) },
     store: createDocumentStore(memoryBackend()),
     reminders: memoryReminders(),
     app: { requestQuit: () => Promise.reject(new Error("no UI in tests")) },

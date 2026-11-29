@@ -27,6 +27,25 @@ export function boundedInteger(
   return Math.min(max, Math.max(min, Math.round(value)));
 }
 
+/** A JSON object sent as text, or `null` when the argument is missing or empty. */
+export function jsonObject(
+  args: Record<string, unknown>,
+  key: string,
+): Record<string, unknown> | null {
+  const text = optionalText(args, key);
+  if (!text) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new InvalidInput(`${key} is not valid JSON.`);
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new InvalidInput(`${key} must be a JSON object.`);
+  }
+  return parsed as Record<string, unknown>;
+}
+
 export function oneOf<T extends string>(value: unknown, allowed: readonly T[], name = "action"): T {
   if (allowed.includes(value as T)) return value as T;
   throw new InvalidInput(`${name} must be one of: ${allowed.join(", ")}.`);

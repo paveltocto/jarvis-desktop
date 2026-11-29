@@ -77,11 +77,21 @@ To add an OS feature: add a method to the `Platform` trait with an `Unsupported`
 - `src/vision/` holds OCR, gestures, the camera and the screen guardian. The camera and the guardian are never turned on without the user's confirmation and are always shown in the window. The guardian timer is in Rust.
 - OCR and MediaPipe files are served by the app: `scripts/vision-assets.mjs` (run by `pnpm dev` and `pnpm build`) fills the ignored `public/vendor/`.
 
+### Generated code
+
+- Code written by the model runs only in `src-tauri/src/sandbox/` (QuickJS: no files, network, modules or other tools), after a native dialog that shows it. Do not give scripts new capabilities without a confirmation for each use.
+- Saved tools have the prefix `custom_`; they and `code_helper`, `tool_creator` and `self_edit` stay out of rules and `REMOTE_TOOLS`.
+
+### Hologram window
+
+- `show_hologram` content is untrusted. Keep the frame sandboxed without scripts, the window without a capability, and `hologram::may_invoke` limited to its two commands (Tauri lets any local window call app commands).
+- It stays on top: anything that asks the user, sends input or reads the screen must close it first.
+
 ### Storage and scheduling
 
 - Each JSON document in the app data folder has a single writer.
-- The webview writes memory, profile, goals, protocols, settings and rules. Make changes through `DocumentStore.update`, which serializes read-modify-write per document so concurrent tool calls cannot overwrite each other.
-- Rust alone writes reminders (`reminders.rs`) and the Google account list (`services/google_accounts.rs`).
+- The webview writes memory, profile, goals, tasks, protocols, settings and rules. Make changes through `DocumentStore.update`, which serializes read-modify-write per document so concurrent tool calls cannot overwrite each other.
+- Rust alone writes reminders (`reminders.rs`), the Google account list (`services/google_accounts.rs`) and saved tools (`user_tools.rs`).
 - The scheduler thread in `reminders.rs` ticks every 15 s. It fires reminders and, through `rules.rs`, reads the rules document and emits `rule:due`. The webview runs the action and advances `nextRunAtMs`. Runs more than two minutes late are skipped.
 - Phrase rules are matched in the webview against Gemini's input transcription. Rules cannot run the tools in `RULE_EXCLUDED_TOOLS`.
 - API keys live only in the OS credential store.

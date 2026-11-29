@@ -1,3 +1,4 @@
+import { USER_TOOL_PREFIX } from "./names";
 import type { ToolContext, ToolDeclaration, ToolDefinition, ToolResult } from "./types";
 import { fail } from "./types";
 
@@ -16,11 +17,27 @@ export class ToolRegistry {
     if (!/^[a-z][a-z0-9_]*$/.test(tool.name)) {
       throw new Error(`Tool name must be snake_case: "${tool.name}"`);
     }
+    if (tool.name.startsWith(USER_TOOL_PREFIX)) {
+      throw new Error(`"${USER_TOOL_PREFIX}" is reserved for saved tools: "${tool.name}"`);
+    }
     if (this.#tools.has(tool.name)) {
       throw new Error(`Tool already registered: "${tool.name}"`);
     }
     this.#tools.set(tool.name, tool);
     return this;
+  }
+
+  /** Replaces the tools the user saved. Built-in tools are never touched. */
+  setUserTools(tools: readonly ToolDefinition[]): void {
+    for (const name of this.#tools.keys()) {
+      if (name.startsWith(USER_TOOL_PREFIX)) this.#tools.delete(name);
+    }
+    for (const tool of tools) {
+      if (!tool.name.startsWith(USER_TOOL_PREFIX)) {
+        throw new Error(`A saved tool's name starts with "${USER_TOOL_PREFIX}": "${tool.name}"`);
+      }
+      this.#tools.set(tool.name, tool);
+    }
   }
 
   isAvailable(tool: ToolDefinition, ctx: Pick<ToolContext, "os" | "capabilities">): boolean {

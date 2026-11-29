@@ -9,11 +9,13 @@ import {
   errorMessage,
   events,
   files,
+  hologram,
   legacy,
   messaging,
   type PrivacyPane,
   reminders,
   screen,
+  scripts,
   secrets,
   shell,
   system,
@@ -30,6 +32,7 @@ import {
   shortcutLabel,
   VOICE_SHORTCUTS,
   VOICES,
+  withSettingChange,
 } from "./config";
 import { createDocumentStore } from "./data/document-store";
 import { formatAccountsForPrompt } from "./google/accounts";
@@ -67,7 +70,17 @@ import {
 import { Orb } from "./orb/orb";
 import { getPlatformInfo, type PlatformInfo } from "./platform";
 import { createToolRegistry } from "./tools";
-import type { Approval, GuardianStatus, ToolContext, VisionApi } from "./tools/types";
+import type {
+  Approval,
+  GuardianStatus,
+  HologramApi,
+  ScriptsApi,
+  SettingChange,
+  ToolContext,
+  UserTool,
+  VisionApi,
+} from "./tools/types";
+import { userToolDefinition } from "./tools/user-tools";
 import { Camera } from "./vision/camera";
 import { describePicture } from "./vision/describe";
 import type { GestureAction } from "./vision/gesture-hold";
@@ -122,6 +135,8 @@ const ui = {
   protocolEmpty: element<HTMLParagraphElement>("protocol-empty"),
   ruleList: element<HTMLUListElement>("rule-list"),
   ruleEmpty: element<HTMLParagraphElement>("rule-empty"),
+  toolList: element<HTMLUListElement>("tool-list"),
+  toolEmpty: element<HTMLParagraphElement>("tool-empty"),
   settingsStatus: element<HTMLParagraphElement>("settings-status"),
   closeSettings: element<HTMLButtonElement>("close-settings"),
   services: element<HTMLDivElement>("services"),
@@ -200,7 +215,14 @@ const CONFIRM_DELAY_MS = 800;
 class App {
   readonly #orb = new Orb(ui.orbCanvas);
   readonly #registry = createToolRegistry();
-  readonly #store = createDocumentStore(documents);
+  /** The tasks widget follows every change to the list. */
+  readonly #store = createDocumentStore({
+    read: (name) => documents.read(name),
+    write: async (name, value) => {
+      await documents.write(name, value);
+      if (name === "tasks") void this.#widgetPanel?.drawTasks();
+    },
+  });
   #widgetPanel: WidgetPanel | null = null;
   readonly #phrases = new PhraseMatcher();
   readonly #approvals: ApprovalQueue = new ApprovalQueue({
@@ -271,6 +293,30 @@ class App {
   readonly #selectTab = bindTabs(ui.settingsTabs, () => {
     ui.settingsScroll.scrollTop = 0;
   });
+  /** Saved tools, with the registry reloaded after every change. */
+  readonly #scripts: ScriptsApi = {
+    ...scripts,
+    saveTool: async (tool, replace) => {
+      await scripts.saveTool(tool, replace);
+      await this.#loadUserTools();
+    },
+    removeTool: async (name) => {
+      await scripts.removeTool(name);
+      await this.#loadUserTools();
+    },
+  };
+  /** The hologram stays above this window, so it must not cover a question in it. */
+  readonly #hologram: HologramApi = {
+    show: async (html) => {
+      if (!ui.approval.hidden || (!ui.notice.hidden && !ui.noticeCancel.hidden)) {
+        throw new Error(
+          "the user has a question to answer in the JARVIS window; try again after it",
+        );
+      }
+      await hologram.show(html);
+    },
+    close: () => hologram.close(),
+  };
   readonly #speaker = new PcmSpeaker(() => this.#controller?.playbackFinished());
   #settings: Settings = DEFAULT_SETTINGS;
   #platform: PlatformInfo = { os: "other", arch: "unknown", capabilities: [] };
@@ -291,6 +337,7 @@ class App {
     });
     this.#renderWidgets();
     void this.#reconcileRules();
+    await this.#loadUserTools();
     this.#platform = await getPlatformInfo();
     document.body.classList.toggle("platform-macos", this.#platform.os === "macos");
     this.#fillShortcutOptions();
@@ -397,6 +444,7 @@ class App {
 
   /** Asks the user before a rule created by the model becomes active. */
   #confirmRule(rule: Rule): void {
+    this.#closeHologram();
     showNotice(
       `Create rule "${rule.name}": ${describeTrigger(rule.trigger)}, then run ${rule.toolName}?`,
       { label: "Create rule", run: () => void this.#saveRule(rule) },
@@ -466,6 +514,78 @@ class App {
     await this.#renderRules();
   }
 
+  #closeHologram(): void {
+    hologram
+      .close()
+      .catch((error: unknown) =>
+        showNotice(`The hologram could not be closed: ${errorMessage(error)}`),
+      );
+  }
+
+  /* ------------------------------------------------------- saved tools */
+
+  /**
+   * Offers the saved tools to the model and lists them in Settings. Gemini
+   * fixes the tools when a session opens, so changes reach the next one.
+   */
+  async #loadUserTools(): Promise<void> {
+    try {
+      const tools = await scripts.listTools();
+      this.#registry.setUserTools(tools.map(userToolDefinition));
+      this.#renderUserTools(tools);
+    } catch (error) {
+      this.#registry.setUserTools([]);
+      this.#renderUserTools([]);
+      showNotice(errorMessage(error));
+    }
+  }
+
+  /** Shows each saved tool with its code and a remove button. */
+  #renderUserTools(tools: UserTool[]): void {
+    ui.toolList.replaceChildren(
+      ...tools.map((tool) => {
+        const item = document.createElement("li");
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = `${tool.name}: ${tool.description}`;
+        const code = document.createElement("pre");
+        code.textContent = tool.code;
+        details.append(summary, code);
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "text-button danger";
+        remove.textContent = "Remove";
+        remove.setAttribute("aria-label", `Remove tool ${tool.name}`);
+        remove.addEventListener("click", () => void this.#removeUserTool(tool.name));
+        item.append(details, remove);
+        return item;
+      }),
+    );
+    ui.toolEmpty.hidden = tools.length > 0;
+  }
+
+  /** The backend asks before removing. */
+  async #removeUserTool(name: string): Promise<void> {
+    try {
+      await this.#scripts.removeTool(name);
+    } catch (error) {
+      this.#showSettingsError(`The tool was not removed: ${errorMessage(error)}`);
+    }
+  }
+
+  /** A change from `self_edit`, after the user confirmed it. */
+  async #changeSetting(change: SettingChange): Promise<string> {
+    const next = withSettingChange(this.#settings, change);
+    await saveSettings(this.#store, next);
+    this.#settings = next;
+    // An open Settings view would otherwise save the old value back.
+    ui.voice.value = next.voice;
+    ui.weatherCity.value = next.weatherCity;
+    if (change.key === "weather_city") this.#renderWidgets();
+    else await this.#startVoice();
+    return `Changed ${change.key} to ${change.value}.`;
+  }
+
   #renderWidgets(): void {
     this.#widgetPanel?.render(this.#settings.visibleWidgets, this.#settings.weatherCity);
   }
@@ -527,6 +647,9 @@ class App {
       accounts,
       messaging,
       approvals: this.#approvals,
+      scripts: this.#scripts,
+      hologram: this.#hologram,
+      settings: { change: (change) => this.#changeSetting(change) },
       store: this.#store,
       reminders,
       app: { requestQuit: async () => this.#confirmQuit() },
@@ -588,6 +711,7 @@ class App {
   #showApproval(approval: Approval | null, waiting: number): void {
     ui.approval.hidden = !approval;
     if (!approval) return;
+    this.#closeHologram();
     ui.approvalTitle.textContent = approval.title;
     ui.approvalDetail.textContent = approval.detail;
     ui.approvalDetail.scrollTop = 0;
@@ -613,6 +737,7 @@ class App {
 
   /** Asks in the window before quitting. The tool result says the app is still open until the user confirms. */
   #confirmQuit(): void {
+    this.#closeHologram();
     showNotice(
       "Close JARVIS now?",
       { label: "Quit JARVIS", run: () => void app.quit() },

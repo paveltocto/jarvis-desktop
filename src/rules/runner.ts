@@ -1,5 +1,5 @@
 import type { ToolResult } from "../tools/types";
-import { RULE_EXCLUDED_TOOLS, type Rule } from "./model";
+import { isRuleExcluded, type Rule } from "./model";
 
 /**
  * Runs a rule's action through the tool registry. Refuses excluded tools
@@ -9,7 +9,7 @@ export async function runRuleAction(
   rule: Rule,
   execute: (name: string, args: Record<string, unknown>) => Promise<ToolResult>,
 ): Promise<ToolResult> {
-  if (RULE_EXCLUDED_TOOLS.includes(rule.toolName)) {
+  if (isRuleExcluded(rule.toolName)) {
     return { ok: false, code: "unsupported", error: `"${rule.toolName}" cannot be run by a rule.` };
   }
   return execute(rule.toolName, rule.toolArgs);

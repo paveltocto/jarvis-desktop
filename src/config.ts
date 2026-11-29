@@ -3,7 +3,9 @@
  * Persistence lives in `src/settings/settings-store.ts`.
  */
 
+import { InvalidInput } from "./data/records";
 import type { Os } from "./platform";
+import type { SettingChange } from "./tools/types";
 import { parseWidgetList, type WidgetId } from "./widgets/catalog";
 
 export type ActivationMode = "wake_word" | "push_to_talk" | "always_on";
@@ -77,6 +79,53 @@ export const DEFAULT_SETTINGS: Settings = {
   weatherCity: "",
   telegramRemote: false,
 };
+
+/** What `self_edit` may change. Never add a setting that affects privacy or security. */
+export const SETTING_KEYS = ["voice", "weather_city", "inactivity_timeout_seconds"] as const;
+
+const MIN_TIMEOUT_SECONDS = 3;
+const MAX_TIMEOUT_SECONDS = 120;
+
+/** Validates a value the model proposes, before the user is asked. */
+export function parseSettingChange(key: SettingChange["key"], value: string): SettingChange {
+  const text = value.trim();
+  switch (key) {
+    case "voice": {
+      const voice = VOICES.find((item) => item.toLowerCase() === text.toLowerCase());
+      if (!voice) throw new InvalidInput(`voice must be one of: ${VOICES.join(", ")}.`);
+      return { key, value: voice };
+    }
+    case "weather_city":
+      if (!text || text.length > 80 || /[\p{Cc}\p{Cf}]/u.test(text)) {
+        throw new InvalidInput("weather_city must be a city name of at most 80 characters.");
+      }
+      return { key, value: text };
+    case "inactivity_timeout_seconds": {
+      const seconds = Number(text);
+      if (
+        !Number.isInteger(seconds) ||
+        seconds < MIN_TIMEOUT_SECONDS ||
+        seconds > MAX_TIMEOUT_SECONDS
+      ) {
+        throw new InvalidInput(
+          `inactivity_timeout_seconds must be a whole number from ${MIN_TIMEOUT_SECONDS} to ${MAX_TIMEOUT_SECONDS}.`,
+        );
+      }
+      return { key, value: seconds };
+    }
+  }
+}
+
+export function withSettingChange(settings: Settings, change: SettingChange): Settings {
+  switch (change.key) {
+    case "voice":
+      return { ...settings, voice: change.value };
+    case "weather_city":
+      return { ...settings, weatherCity: change.value };
+    case "inactivity_timeout_seconds":
+      return { ...settings, inactivityTimeoutMs: change.value * 1_000 };
+  }
+}
 
 /** localStorage key used before settings moved to the document store. */
 export const LEGACY_STORAGE_KEY = "jarvis.settings.v1";

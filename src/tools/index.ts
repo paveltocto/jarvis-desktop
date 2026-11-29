@@ -35,6 +35,11 @@ import { visionGuardian } from "./builtin/vision-guardian";
 import { visualClick } from "./builtin/visual-click";
 import { whatsapp } from "./builtin/whatsapp";
 import { windowControl } from "./builtin/window-control";
+import { codeHelper } from "./builtin/code-helper";
+import { selfEdit } from "./builtin/self-edit";
+import { toolCreator } from "./builtin/tool-creator";
+import { agentTask } from "./builtin/agent-task";
+import { showHologram } from "./builtin/show-hologram";
 import { ToolRegistry } from "./registry";
 
 /** Builds the registry with every tool that has been ported so far. */
@@ -76,5 +81,10 @@ export function createToolRegistry(): ToolRegistry {
     .register(visionGuardian)
     .register(visualClick)
     .register(whatsapp)
-    .register(windowControl);
+    .register(windowControl)
+    .register(codeHelper)
+    .register(toolCreator)
+    .register(selfEdit)
+    .register(agentTask)
+    .register(showHologram);
 }

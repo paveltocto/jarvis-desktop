@@ -14,11 +14,14 @@ import type {
   ScreenShot,
   FilesApi,
   GoogleAccount,
+  HologramApi,
   ProcessSort,
   ReadableSecret,
   Reminder,
   ReminderApi,
+  ScriptsApi,
   SystemStats,
+  UserTool,
 } from "./tools/types";
 import type { AudioBackend } from "./voice/controller";
 
@@ -63,6 +66,19 @@ export const computer: ComputerApi = {
   runScript: (script) => invoke<string>("ui_script_run", { script }),
   runShell: (command) => invoke("shell_run", { command }),
   whatsapp: (phone, text) => invoke<boolean>("whatsapp_send", { phone, text }),
+};
+
+export const scripts: ScriptsApi = {
+  run: (code, input) => invoke<string>("script_run", { code, input }),
+  listTools: () => invoke<UserTool[]>("user_tool_list"),
+  saveTool: (tool, replace) => invoke("user_tool_save", { tool, replace }),
+  removeTool: (name) => invoke("user_tool_remove", { name }),
+  runTool: (name, input) => invoke<string>("user_tool_run", { name, input }),
+};
+
+export const hologram: HologramApi = {
+  show: (html) => invoke("hologram_show", { html }),
+  close: () => invoke("hologram_close"),
 };
 
 export const screen = {
