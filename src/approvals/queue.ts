@@ -11,10 +11,14 @@ export interface ApprovalOutcome {
   text: string;
 }
 
+export type ApprovalDecision = "confirmed" | "cancelled" | "done" | "failed";
+
 export interface ApprovalView {
   /** Shows a question with the number waiting behind it, or hides when `null`. */
   show(approval: Approval | null, waiting: number): void;
   report(outcome: ApprovalOutcome): void;
+  /** What happened to a question, for the audit trail. */
+  record(decision: ApprovalDecision, approval: Approval): void;
 }
 
 export class ApprovalQueue implements ApprovalsApi {
@@ -36,16 +40,20 @@ export class ApprovalQueue implements ApprovalsApi {
    */
   async confirm(seen: Approval): Promise<void> {
     if (!this.#take(seen)) return;
+    this.view.record("confirmed", seen);
     try {
-      this.view.report({ ok: true, text: await seen.run() });
+      const text = await seen.run();
+      this.view.record("done", seen);
+      this.view.report({ ok: true, text });
     } catch (error) {
+      this.view.record("failed", seen);
       const message = error instanceof Error ? error.message : String(error);
       this.view.report({ ok: false, text: `Not done: ${message}` });
     }
   }
 
   cancel(seen: Approval): void {
-    this.#take(seen);
+    if (this.#take(seen)) this.view.record("cancelled", seen);
   }
 
   #take(seen: Approval): boolean {

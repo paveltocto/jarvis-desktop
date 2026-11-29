@@ -147,6 +147,15 @@ export const legacy = {
   readDocument: () => invoke<unknown | null>("legacy_read_document"),
 };
 
+/** Mirrors `audit::WindowEvent`. */
+export type AuditEvent = "confirmed" | "cancelled" | "done" | "failed" | "tool_ok" | "tool_failed";
+
+export const audit = {
+  /** Appends to `actions.log`. `subject` names the question or tool, never its content. */
+  record: (event: AuditEvent, subject: string) =>
+    invoke<undefined>("audit_record", { event, subject }),
+};
+
 export const app = {
   /** Quits JARVIS. Only call after the user confirmed. */
   quit: () => invoke<undefined>("app_quit"),

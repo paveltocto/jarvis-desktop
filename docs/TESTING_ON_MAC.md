@@ -83,6 +83,14 @@ For lower numbers, also measure a release build: `pnpm tauri build`, then open `
 - [ ] With it open, "haz clic en …" closes it before looking at the screen.
 - [ ] Closing the main window still only hides it.
 
+## Confirmations and logs
+
+- [ ] "Recuerda que mi café es sin azúcar": a question shows exactly what will be saved. Nothing is stored before **Remember**; **Cancel** stores nothing.
+- [ ] Add a goal with the Goals widget visible: it appears after confirming.
+- [ ] Save a long protocol: the whole text can be scrolled and read.
+- [ ] Ask for a rule with long arguments: the question shows the tool, every argument and the trigger. Settings shows the arguments.
+- [ ] In the app data folder, `actions.log` has the answers (try allowing and refusing a file change) and the tool runs, and `jarvis.log` receives a line when something fails.
+
 ## Phase 3
 
 Run the automated live checks first (they need Chrome and the network):

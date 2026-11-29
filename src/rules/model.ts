@@ -1,4 +1,5 @@
 import { InvalidInput } from "../data/records";
+import { hasHiddenCharacters, reviewable, showHidden } from "../data/review";
 import { USER_TOOL_PREFIX } from "../tools/names";
 
 /** Rule definitions are stored in the `rules` document. Shape is shared with the Rust scheduler. */
@@ -48,6 +49,8 @@ export function isRuleExcluded(toolName: string): boolean {
 
 export const MAX_RULES = 50;
 export const MAX_RULE_NAME_CHARS = 60;
+/** The user has to read the arguments before allowing a rule. */
+export const MAX_RULE_ARGS_CHARS = 1_000;
 const MAX_PHRASES = 5;
 const MIN_PHRASE_CHARS = 3;
 const MAX_PHRASE_CHARS = 60;
@@ -170,7 +173,7 @@ export function buildRule(
   if (options.existingCount >= MAX_RULES) {
     throw new InvalidInput(`There are already ${MAX_RULES} rules. Delete some first.`);
   }
-  const name = text(input.name, "name", MAX_RULE_NAME_CHARS);
+  const name = reviewable(text(input.name, "name", MAX_RULE_NAME_CHARS), "name");
   const toolName = text(input.tool_name, "tool_name", 60);
   if (isRuleExcluded(toolName)) {
     throw new InvalidInput(`The tool "${toolName}" cannot be run by a rule.`);
@@ -260,7 +263,33 @@ function parseToolArgs(value: unknown): Record<string, unknown> {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new InvalidInput("tool_args_json must be a JSON object.");
   }
+  const shown = formatArgs(parsed as Record<string, unknown>);
+  if (shown.length > MAX_RULE_ARGS_CHARS) {
+    throw new InvalidInput(
+      `tool_args_json must be at most ${MAX_RULE_ARGS_CHARS} characters, so the user can read it.`,
+    );
+  }
+  // JSON escapes some control characters, but not the other hidden ones.
+  if (hasHiddenCharacters(shown)) {
+    throw new InvalidInput("tool_args_json contains invisible or control characters.");
+  }
   return parsed as Record<string, unknown>;
+}
+
+function formatArgs(args: Record<string, unknown>): string {
+  return JSON.stringify(args, null, 2);
+}
+
+/** Everything a rule will do, for the user to read. The arguments come first. */
+export function describeRuleAction(rule: Rule): string {
+  return showHidden(
+    [
+      `Runs the tool: ${rule.toolName}`,
+      `With these arguments:\n${formatArgs(rule.toolArgs)}`,
+      `When: ${describeTrigger(rule.trigger)}`,
+      "It runs without asking again. Tools that ask for confirmation still ask.",
+    ].join("\n\n"),
+  );
 }
 
 function text(value: unknown, field: string, max: number): string {

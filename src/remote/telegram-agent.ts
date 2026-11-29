@@ -9,7 +9,8 @@ import type { ToolContext, ToolDeclaration, ToolResult } from "../tools/types";
 
 /**
  * The only tools a Telegram message can reach. Nothing here touches files,
- * email or the browser, or needs a confirmation at the computer.
+ * email or the browser. Adding a goal still asks for confirmation at the
+ * computer, because goals reach later system instructions.
  */
 export const REMOTE_TOOLS: readonly string[] = [
   "get_current_time",

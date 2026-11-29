@@ -1,6 +1,5 @@
-//! Acting on the computer for the model: input validation, the question the
-//! user is asked, and the record of what they allowed. Nothing here touches
-//! the OS; `commands.rs` does that through [`crate::platform`].
+//! Acting on the computer for the model: input validation and the question the
+//! user is asked. Nothing here touches the OS; `commands.rs` does that through [`crate::platform`].
 
 use crate::platform::{InputAction, KeyName, Modifier, MouseButton, ScreenImage};
 use base64::Engine;
@@ -8,8 +7,6 @@ use base64::engine::general_purpose::STANDARD;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use serde::{Deserialize, Serialize};
-use std::io::Write;
-use std::path::Path;
 
 /// A confirmation must fit on screen, or the user cannot see what they allow.
 pub const MAX_REVIEW_CHARS: usize = 1_000;
@@ -300,21 +297,6 @@ pub fn encode_screen(screen: ScreenImage, max_width: u32) -> Result<ScreenShot, 
         width: screen.width,
         height: screen.height,
     })
-}
-
-/// Appends what the user allowed to `actions.log` in the app data folder.
-pub fn record(dir: &Path, now_ms: i64, summary: &str) {
-    let line = serde_json::json!({ "atMs": now_ms, "allowed": summary });
-    let written = std::fs::create_dir_all(dir).and_then(|()| {
-        let mut file = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(dir.join("actions.log"))?;
-        writeln!(file, "{line}")
-    });
-    if let Err(error) = written {
-        log::warn!("could not write the action log: {error}");
-    }
 }
 
 #[cfg(test)]

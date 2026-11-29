@@ -7,14 +7,16 @@ import {
   removeGoal,
   setGoalProgress,
 } from "../../data/records";
-import type { ToolDefinition } from "../types";
+import { reviewable } from "../../data/review";
+import { askUser } from "../approval";
+import type { ToolContext, ToolDefinition, ToolResult } from "../types";
 import { failureFrom, ok } from "../types";
 
 /** Ported from legacy `goals` (actions/goals.py). */
 export const goals: ToolDefinition = {
   name: "goals",
   description:
-    "Tracks the user's goals with optional deadline and steps. Actions: 'list' shows goals; 'add' creates one (title, optional deadline and steps); 'progress' sets a percentage; 'complete_step' marks one step done; 'remove' deletes a goal. Use the goal_id returned by 'add' or 'list' for the other actions.",
+    "Tracks the user's goals with optional deadline and steps. Actions: 'list' shows goals; 'add' creates one (title, optional deadline and steps) after the user confirms in the JARVIS window; 'progress' sets a percentage; 'complete_step' marks one step done; 'remove' deletes a goal. Use the goal_id returned by 'list' for the other actions.",
   parameters: {
     type: "object",
     properties: {
@@ -44,13 +46,8 @@ export const goals: ToolDefinition = {
           const lines = describeGoals(current);
           return ok(lines.length > 0 ? lines.join("\n") : "There are no goals yet.");
         }
-        case "add": {
-          const id = newGoalId(ctx.now());
-          await ctx.store.update<GoalsDocument>("goals", (current) =>
-            addGoal(current, { title: args.title, deadline: args.deadline, steps: args.steps }, id),
-          );
-          return ok(`Added goal "${String(args.title).trim()}" (goal_id ${id}).`);
-        }
+        case "add":
+          return await askToAdd(args, ctx);
         case "progress":
           await ctx.store.update<GoalsDocument>("goals", (current) =>
             setGoalProgress(current, args.goal_id, args.progress),
@@ -78,6 +75,31 @@ export const goals: ToolDefinition = {
     }
   },
 };
+
+async function askToAdd(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+  const [goal] = addGoal(
+    null,
+    { title: args.title, deadline: args.deadline, steps: args.steps },
+    newGoalId(ctx.now()),
+  );
+  if (!goal) throw new InvalidInput("The goal could not be created.");
+  const title = reviewable(goal.title, "title");
+  const steps = goal.steps.map((step) => `- ${reviewable(step.text, "each step")}`);
+  const detail = [
+    title,
+    ...(goal.deadline ? [`Deadline: ${goal.deadline}`] : []),
+    ...(steps.length ? ["Steps:", ...steps] : []),
+  ].join("\n");
+  return askUser(ctx, {
+    title: "Add this goal?",
+    detail,
+    confirmLabel: "Add goal",
+    run: async () => {
+      await ctx.store.update<GoalsDocument>("goals", (current) => [...(current ?? []), goal]);
+      return `Added the goal "${title}".`;
+    },
+  });
+}
 
 function newGoalId(now: Date): string {
   return `g${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 6)}`;

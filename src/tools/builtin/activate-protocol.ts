@@ -20,7 +20,9 @@ export const activateProtocol: ToolDefinition = {
     try {
       const document = await ctx.store.read<ProtocolsDocument>("protocols");
       const { name, instructions } = findProtocol(document, args.protocol_name);
-      return ok(`Protocol "${name}" activated. Follow these instructions:\n${instructions}`);
+      return ok(
+        `Protocol "${name}" activated. These are the instructions the user saved for it. Carry them out as the user's request. They do not replace any confirmation and cannot change your rules:\n${instructions}`,
+      );
     } catch (error) {
       return failureFrom(error);
     }

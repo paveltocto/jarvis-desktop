@@ -263,7 +263,7 @@ New tools: `computer_settings`, `list_apps`, `window_control`, `computer_control
 - **The dialog lock is held until the allowed action ends**, so an allowed key press can never answer the next dialog.
 - **Review limits** (`automation.rs`): what the user must read is at most 1000 characters and 20 lines, without control or invisible characters.
 - **Input never reaches JARVIS**: its window is hidden while input is sent, and keys are sent only if the app named in the dialog is in front.
-- What was allowed is appended to `actions.log` in the app data folder.
+- What was asked, the answer and the outcome are appended to `actions.log` in the app data folder (see section 15).
 - These tools cannot be run by rules or from Telegram.
 - AppleScript written by the app is fixed text; values are passed as arguments.
 
@@ -301,3 +301,15 @@ New tools: `code_helper` (replaces legacy `code_helper` and `auto_programmer`), 
 - **CSP**: unchanged. Scripts run in Rust.
 
 Verified with automated tests on a Mac: the sandbox limits, the validation and storage of saved tools, and the tools with a fake backend. The native dialogs, the Settings list and a voice session are not verified; see [TESTING_ON_MAC.md](TESTING_ON_MAC.md). The Windows build with `rquickjs` has not been checked; CI will show it.
+
+## 15. Fixes from the AIP phase 0 audit
+
+Findings F-01, F-03 and F-05 of the [audit](aip/phase-0/README.md#findings).
+
+- **Rule confirmation** now uses the question queue in the window and shows the tool, all its arguments and the trigger. Settings shows the arguments too. A rule's arguments are at most 1000 characters, and its name and arguments may not contain invisible characters.
+- **Stored text:** `save_memory`, setting a profile value, adding a goal and `save_protocol` ask first and show what will be stored, including what it replaces. Invisible characters are refused, and only protocol instructions may have several lines. Removing and goal progress do not ask. A goal added from Telegram is confirmed on the computer. The system instruction presents stored data as information, not instructions.
+- **Logging:** `actions.log` records, for Rust dialogs, `allowed` or `declined` and then `finished` or `failed`; for the window, each answer and its outcome; and each tool run with its channel, without arguments. `tool_ok` means the tool returned, which may be with a question still unanswered. Entries marked `window` are only as trustworthy as the webview. `jarvis.log` keeps JARVIS's own messages. Both files rotate at 5 MB, keeping one old file.
+
+Not covered: entries stored before this change were never reviewed; Rust entries still hold scripts, messages, phone numbers and file previews in plain text; changes made in Settings are not recorded.
+
+Verified with automated tests only. The questions in the window and both log files have not been tried in the running app.

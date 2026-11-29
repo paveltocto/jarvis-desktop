@@ -5,6 +5,7 @@
 //! the operating system. OS-specific code lives only in [`platform`].
 
 pub mod audio;
+pub mod audit;
 pub mod automation;
 pub mod commands;
 pub mod data;
@@ -67,6 +68,8 @@ pub fn run() {
         })
         .setup(|app| {
             let data_dir = data::DataDir(app.path().app_data_dir()?);
+            // First, so that what fails below is recorded.
+            audit::logger::init(data_dir.0.clone());
             let reminders = Arc::new(reminders::Reminders::load(data_dir.clone())?);
             app.manage(data_dir.clone());
             app.manage(Arc::clone(&reminders));
@@ -136,6 +139,7 @@ pub fn run() {
             commands::app_quit,
             commands::legacy_import_keys,
             commands::legacy_read_document,
+            commands::audit_record,
             commands::hologram_show,
             commands::hologram_content,
             commands::hologram_close,

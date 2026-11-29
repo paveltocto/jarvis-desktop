@@ -32,18 +32,30 @@ export const MEMORY_MAX_VALUE_CHARS = 500;
 /** Total size of the memory text sent to the model. Oldest entries go first. */
 export const MEMORY_MAX_TOTAL_CHARS = 4000;
 
-export function rememberEntry(
-  document: MemoryDocument | null,
-  category: unknown,
-  key: unknown,
-  value: unknown,
-): MemoryDocument {
+export interface MemoryEntry {
+  category: string;
+  key: string;
+  value: string;
+}
+
+/** The entry exactly as it will be stored. */
+export function memoryEntry(category: unknown, key: unknown, value: unknown): MemoryEntry {
   const cat = clean(category, "category", MAX_LABEL_CHARS);
   const name = clean(key, "key", MAX_LABEL_CHARS);
   let text = clean(value, "value", Number.MAX_SAFE_INTEGER);
   if (text.length > MEMORY_MAX_VALUE_CHARS) {
     text = `${text.slice(0, MEMORY_MAX_VALUE_CHARS)}... [truncated]`;
   }
+  return { category: cat, key: name, value: text };
+}
+
+export function rememberEntry(
+  document: MemoryDocument | null,
+  category: unknown,
+  key: unknown,
+  value: unknown,
+): MemoryDocument {
+  const { category: cat, key: name, value: text } = memoryEntry(category, key, value);
 
   const next: MemoryDocument = structuredClone(document ?? {});
   next[cat] ??= {};
@@ -77,10 +89,8 @@ function removeMemoryEntry(
     : { ...document, [category]: remaining };
 }
 
-function memoryEntries(
-  document: MemoryDocument,
-): Array<{ category: string; key: string; value: string }> {
-  const entries: Array<{ category: string; key: string; value: string }> = [];
+function memoryEntries(document: MemoryDocument): MemoryEntry[] {
+  const entries: MemoryEntry[] = [];
   for (const [category, keys] of Object.entries(document)) {
     for (const [key, entry] of Object.entries(keys)) {
       entries.push({ category, key, value: entry.value });

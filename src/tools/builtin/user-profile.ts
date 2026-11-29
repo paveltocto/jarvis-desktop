@@ -1,13 +1,15 @@
 import type { ProfileDocument } from "../../data/records";
 import { InvalidInput, removeProfileValue, setProfileValue } from "../../data/records";
-import type { ToolDefinition } from "../types";
+import { reviewable, showHidden } from "../../data/review";
+import { askUser } from "../approval";
+import type { ToolContext, ToolDefinition, ToolResult } from "../types";
 import { failureFrom, ok } from "../types";
 
 /** Ported from legacy `user_profile` (actions/user_profile.py). The legacy version reported success without saving. */
 export const userProfile: ToolDefinition = {
   name: "user_profile",
   description:
-    "Reads or updates the user's profile: stable facts such as their name, timezone, language or work. 'get' returns everything stored; 'set' saves a key; 'remove' deletes a key.",
+    "Reads or updates the user's profile: stable facts such as their name, timezone, language or work. 'get' returns everything stored; 'set' saves a key after the user confirms in the JARVIS window; 'remove' deletes a key.",
   parameters: {
     type: "object",
     properties: {
@@ -32,10 +34,7 @@ export const userProfile: ToolDefinition = {
           return ok(entries.map(([key, value]) => `${key}: ${value}`).join("\n"));
         }
         case "set":
-          await ctx.store.update<ProfileDocument>("profile", (current) =>
-            setProfileValue(current, args.key, args.value),
-          );
-          return ok(`Profile updated: ${String(args.key)}.`);
+          return await askToSet(args, ctx);
         case "remove":
           await ctx.store.update<ProfileDocument>("profile", (current) =>
             removeProfileValue(current, args.key),
@@ -49,3 +48,22 @@ export const userProfile: ToolDefinition = {
     }
   },
 };
+
+async function askToSet(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+  const [entry] = Object.entries(setProfileValue(null, args.key, args.value));
+  const [rawKey, rawValue] = entry ?? ["", ""];
+  const key = reviewable(rawKey, "key");
+  const value = reviewable(rawValue, "value");
+  const previous = (await ctx.store.read<ProfileDocument>("profile"))?.[key];
+  return askUser(ctx, {
+    title: "Save this to your profile?",
+    detail: `${key}: ${value}${previous === undefined ? "" : `\n\nReplaces:\n${showHidden(previous)}`}`,
+    confirmLabel: "Save",
+    run: async () => {
+      await ctx.store.update<ProfileDocument>("profile", (stored) =>
+        setProfileValue(stored, key, value),
+      );
+      return `Profile updated: ${key}.`;
+    },
+  });
+}
