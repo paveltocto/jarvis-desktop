@@ -1,5 +1,6 @@
 import type { DocumentStore } from "../data/document-store";
 import type { GoalsDocument } from "../data/records";
+import { pendingTasks, type TasksDocument } from "../data/tasks";
 import type { Weather } from "../tools/builtin/weather-report";
 import type { ReminderApi } from "../tools/types";
 import { WIDGET_IDS, WIDGET_TITLES, type WidgetId } from "./catalog";
@@ -13,6 +14,7 @@ export interface WidgetDeps {
 }
 
 const CLOCK_TICK_MS = 1_000;
+const SHOWN_TASKS = 3;
 const WEATHER_REFRESH_MS = 30 * 60 * 1000;
 
 /**
@@ -75,11 +77,12 @@ export class WidgetPanel {
     }
   }
 
-  /** Reloads the data widgets (reminders, goals, weather). */
+  /** Reloads the data widgets (reminders, goals, tasks, weather). */
   refresh(): void {
     if (this.#visible.includes("clock")) this.#drawClock();
     if (this.#visible.includes("reminders")) void this.#drawReminders();
     if (this.#visible.includes("goals")) void this.#drawGoals();
+    if (this.#visible.includes("tasks")) void this.drawTasks();
     if (this.#visible.includes("weather")) void this.#drawWeather();
   }
 
@@ -141,6 +144,28 @@ export class WidgetPanel {
     } catch (error) {
       this.#setMeta("goals", "");
       body.replaceChildren(line(`Could not load goals: ${messageOf(error)}`, "error"));
+    }
+  }
+
+  /** Also called on its own when the list changes, without reloading the rest. */
+  async drawTasks(): Promise<void> {
+    const body = this.#bodies.get("tasks");
+    if (!body) return;
+    try {
+      const pending = pendingTasks(await this.#deps.store.read<TasksDocument>("tasks"));
+      const shown = pending.slice(0, SHOWN_TASKS);
+      const more = pending.length - shown.length;
+      this.#setMeta("tasks", more > 0 ? `+${more} more` : "");
+      body.replaceChildren(
+        ...(shown.length
+          ? shown.map((task) =>
+              itemRow(task.title, task.due ? `${task.priority} · ${task.due}` : task.priority),
+            )
+          : [line("No unfinished tasks.", "secondary-line")]),
+      );
+    } catch (error) {
+      this.#setMeta("tasks", "");
+      body.replaceChildren(line(`Could not load tasks: ${messageOf(error)}`, "error"));
     }
   }
 

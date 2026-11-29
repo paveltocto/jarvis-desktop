@@ -289,6 +289,61 @@ export interface VisionApi {
   camera: CameraApi;
 }
 
+/** Mirrors `user_tools::Parameters`: what a saved tool declares to the model. */
+export interface UserToolParameters {
+  type: "object";
+  properties: Record<
+    string,
+    { type: "string" | "number" | "integer" | "boolean"; description?: string; enum?: string[] }
+  >;
+  required: string[];
+}
+
+/** Mirrors `user_tools::ToolDraft`. */
+export interface UserToolDraft {
+  name: string;
+  description: string;
+  parameters: UserToolParameters;
+  code: string;
+}
+
+/** Mirrors `user_tools::UserTool`. */
+export interface UserTool extends UserToolDraft {
+  updatedAtMs: number;
+}
+
+/**
+ * Scripts written by the model, run in a sandbox without files, network or
+ * other tools (`sandbox/`). Everything but `listTools` asks the user in a
+ * native dialog that Rust opens, and rejects when they decline. Rust owns the
+ * saved tools and checks every value again.
+ */
+export interface ScriptsApi {
+  run(code: string, input: Record<string, unknown>): Promise<string>;
+  listTools(): Promise<UserTool[]>;
+  saveTool(tool: UserToolDraft, replace: boolean): Promise<void>;
+  removeTool(name: string): Promise<void>;
+  runTool(name: string, input: Record<string, unknown>): Promise<string>;
+}
+
+/** The only settings the model may ask to change. None affects privacy or security. */
+export type SettingChange =
+  | { key: "voice"; value: string }
+  | { key: "weather_city"; value: string }
+  | { key: "inactivity_timeout_seconds"; value: number };
+
+export interface SettingsApi {
+  /** Saves the change. Ask the user first. Resolves with what changed. */
+  change(change: SettingChange): Promise<string>;
+}
+
+/** The window for visual content (`hologram.rs`). */
+export interface HologramApi {
+  /** Rejects while the user is being asked something. */
+  show(html: string): Promise<void>;
+  close(): Promise<void>;
+}
+
 /** Runtime information and services passed to every tool. */
 export interface ToolContext {
   os: Os;
@@ -309,6 +364,9 @@ export interface ToolContext {
   accounts: AccountsApi;
   messaging: MessagingApi;
   approvals: ApprovalsApi;
+  scripts: ScriptsApi;
+  hologram: HologramApi;
+  settings: SettingsApi;
   /** Names of the tools rules may run (the registry's tools, minus the excluded ones). */
   knownTools: readonly string[];
 }

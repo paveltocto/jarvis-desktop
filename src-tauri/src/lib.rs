@@ -9,16 +9,35 @@ pub mod automation;
 pub mod commands;
 pub mod data;
 pub mod files;
+pub mod hologram;
 pub mod legacy_import;
 pub mod platform;
 pub mod reminders;
 pub mod rules;
+pub mod sandbox;
 pub mod secrets;
 pub mod services;
 pub mod shell;
+pub mod user_tools;
 
 use std::sync::Arc;
 use tauri::Manager;
+
+type CommandHandler = Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync>;
+
+/// Refuses app commands the calling window may not use (see [`hologram`]).
+fn only_allowed_windows(handler: CommandHandler) -> impl Fn(tauri::ipc::Invoke) -> bool {
+    move |invoke| {
+        let label = invoke.message.webview_ref().label().to_owned();
+        if hologram::may_invoke(&label, invoke.message.command()) {
+            return handler(invoke);
+        }
+        invoke
+            .resolver
+            .reject(format!("the {label} window may not use this command"));
+        true
+    }
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -34,10 +53,14 @@ pub fn run() {
         .manage(shell::VoiceShortcut::default())
         .manage(services::oauth::TokenCache::default())
         .manage(commands::DialogLock::default())
+        .manage(sandbox::Sandbox::default())
+        .manage(hologram::Hologram::default())
         // Closing the window only hides it: JARVIS keeps listening until the
         // user quits from the tray.
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == shell::MAIN_WINDOW
+            {
                 api.prevent_close();
                 let _ = window.hide();
             }
@@ -49,6 +72,7 @@ pub fn run() {
             app.manage(Arc::clone(&reminders));
             let profile = data_dir.0.join("browser-profile");
             app.manage(services::browser::BrowserService::new(profile));
+            app.manage(user_tools::UserTools::new(data_dir.clone()));
             app.manage(services::google_accounts::GoogleAccounts::new(
                 data_dir.clone(),
             ));
@@ -61,7 +85,7 @@ pub fn run() {
             shell::register_voice_shortcut(app.handle());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(only_allowed_windows(Box::new(tauri::generate_handler![
             commands::platform_info,
             commands::open_app,
             commands::open_privacy_settings,
@@ -95,6 +119,11 @@ pub fn run() {
             commands::input_perform,
             commands::ui_script_run,
             commands::shell_run,
+            commands::script_run,
+            commands::user_tool_list,
+            commands::user_tool_save,
+            commands::user_tool_remove,
+            commands::user_tool_run,
             commands::whatsapp_send,
             commands::screen_capture,
             commands::guardian_set,
@@ -107,7 +136,10 @@ pub fn run() {
             commands::app_quit,
             commands::legacy_import_keys,
             commands::legacy_read_document,
-        ])
+            commands::hologram_show,
+            commands::hologram_content,
+            commands::hologram_close,
+        ])))
         .build(tauri::generate_context!())
         .expect("error while building the JARVIS application")
         .run(|app, event| {

@@ -26,7 +26,7 @@ pub mod events {
     pub const TELEGRAM_MESSAGE: &str = "telegram:message";
 }
 
-const MAIN_WINDOW: &str = "main";
+pub const MAIN_WINDOW: &str = "main";
 
 pub fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {

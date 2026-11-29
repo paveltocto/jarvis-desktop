@@ -17,6 +17,7 @@ pub const ALLOWED: &[&str] = &[
     "memory",
     "profile",
     "goals",
+    "tasks",
     "protocols",
     "settings",
     "rules",

@@ -33,7 +33,7 @@ Parameter schemas for all 66 tools are in [`legacy/tool-parameters.json`](legacy
 | `sleep_mode`        | Working       | Redesign | 1     | **Done.** Replaced by the `idle` voice state with local "Hey JARVIS" detection (openWakeWord). Legacy used Vosk and matched "jarvis" anywhere in the text.                                                          |
 | `shutdown_jarvis`   | Working       | Port     | 2     | **Done.** Asks the user to confirm in the window; the app does not quit on the model’s word.                                                                                                                        |
 | `jarvis_ui_control` | Working       | Port     | 2     | **Done.** `show`, `hide` and `list` for the widgets clock, weather, reminders and goals. Legacy widget names are not kept.                                                                                          |
-| `show_hologram`     | Working       | Port     | 2     | Renders HTML or a URL in an overlay window. HTML must be sandboxed.                                                                                                                                                 |
+| `show_hologram`     | Working       | Redesign | 2     | **Done**, not yet tried on a Mac. Static HTML in a separate, isolated window; web addresses open in the browser.                                                                                                    |
 | `activate_protocol` | Working       | Port     | 2     | **Done.** Reads the `protocols` document. Protocols are created with `save_protocol` and removed from Settings or with `remove_protocol`; "Import protocols…" merges the legacy file.                               |
 | `save_memory`       | Working       | Port     | 2     | **Done.** Stored as `memory.json` in the legacy layout. Settings → "Import memory…" merges the legacy `memory/long_term.json`.                                                                                      |
 | `camera_bus`        | Working       | Port     | 5     | **Done**, not yet tried with a camera. Turned on only after confirmation, with its picture shown while on. `look` asks Gemini about a frame. New: hand gestures with MediaPipe (start or end a conversation, mute). |
@@ -104,7 +104,7 @@ The Telegram bot (`core/telegram_bot.py`) is not a tool. **Done**, not yet tried
 | `reminder`             | Working       | Port      | 2     | **Done.** Fired by the Rust scheduler, so it works while the window is hidden. Recurring schedules are not done (`scheduler`).                                                              |
 | `goals`                | Working       | Port      | 2     | **Done.** Add, list, progress, complete step and remove.                                                                                                                                    |
 | `user_profile`         | Working       | Port      | 2     | **Done.** `get`, `set` and `remove` save for real. The legacy version reported success without saving.                                                                                      |
-| `agent_task`           | Working       | Port      | 2     | Priority task queue.                                                                                                                                                                        |
+| `agent_task`           | Working       | Redesign  | 2     | **Done**, not yet tried on a Mac. A to-do list with priorities that nothing runs on its own.                                                                                                |
 | `rules_engine`         | Partial       | Complete  | 2     | **Done.** Phrase rules run when the user says the phrase (Gemini input transcription). Schedules run daily, weekly or every N minutes. Creating a rule asks for confirmation in the window. |
 | `proactive_automation` | Working       | Merge     | 2     | **Done** through `rules_engine`, which is the single automation engine.                                                                                                                     |
 | `scheduler`            | Stub          | Implement | 2     | **Done** for one-shot reminders (Rust scheduler) and for recurring rules, which the Rust scheduler reports and the webview runs.                                                            |
@@ -112,14 +112,14 @@ The Telegram bot (`core/telegram_bot.py`) is not a tool. **Done**, not yet tried
 
 ## AI and development
 
-| Tool               | Legacy status | Decision | Phase | Notes                                                                                                                             |
-| ------------------ | ------------- | -------- | ----- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `openrouter_agent` | Working       | Port     | 3     | **Done**, not yet tried with a real key. OpenRouter or DeepSeek. Local Ollama is not ported.                                      |
-| `code_helper`      | Working       | Port     | 6     | Runs code; needs the sandbox.                                                                                                     |
-| `tool_creator`     | Working       | Redesign | 6     | Generates JavaScript run in `rquickjs` instead of Python. Legacy declaration requires a `description` parameter it never defines. |
-| `auto_programmer`  | Working       | Redesign | 6     | Same sandbox as `tool_creator`.                                                                                                   |
-| `self_edit`        | Working       | Redesign | 6     | A compiled app cannot edit its own source. Scope it to user-created tool scripts and settings.                                    |
-| `dev_agent`        | Missing       | Defer    | —     | Legacy declaration requires a `description` parameter it never defines.                                                           |
+| Tool               | Legacy status | Decision | Phase | Notes                                                                                                                                                                                    |
+| ------------------ | ------------- | -------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openrouter_agent` | Working       | Port     | 3     | **Done**, not yet tried with a real key. OpenRouter or DeepSeek. Local Ollama is not ported.                                                                                             |
+| `code_helper`      | Working       | Port     | 6     | **Done**, not yet tried on a Mac. Runs a short JavaScript script once in the sandbox, after confirmation. Also replaces `auto_programmer`.                                               |
+| `tool_creator`     | Working       | Redesign | 6     | **Done**, not yet tried on a Mac. Saves a `custom_` JavaScript tool after confirmation; each run asks again. The legacy declaration required a `description` parameter it never defined. |
+| `auto_programmer`  | Working       | Merge    | 6     | **Done** through `code_helper`.                                                                                                                                                          |
+| `self_edit`        | Working       | Redesign | 6     | **Done**, not yet tried on a Mac. A compiled app cannot edit its own source: it lists, updates and removes saved tools, and changes three harmless settings.                             |
+| `dev_agent`        | Missing       | Defer    | —     | Legacy declaration requires a `description` parameter it never defines.                                                                                                                  |
 
 The legacy `deepseek_agent.py` exists but is not declared as a tool; it is called internally. **Done** as the `deepseek` provider of `openrouter_agent`.
 
@@ -146,10 +146,10 @@ None of these are declared to the model until they are really implemented.
 
 | Decision  | Count  |
 | --------- | ------ |
-| Port      | 30     |
-| Merge     | 5      |
+| Port      | 28     |
+| Merge     | 6      |
 | Complete  | 1      |
 | Implement | 5      |
-| Redesign  | 6      |
+| Redesign  | 7      |
 | Defer     | 19     |
 | **Total** | **66** |

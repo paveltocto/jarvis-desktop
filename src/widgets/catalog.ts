@@ -1,5 +1,5 @@
 /** Widgets the main window can show. The order here is the order on screen. */
-export const WIDGET_IDS = ["clock", "weather", "reminders", "goals"] as const;
+export const WIDGET_IDS = ["clock", "weather", "reminders", "goals", "tasks"] as const;
 
 export type WidgetId = (typeof WIDGET_IDS)[number];
 
@@ -8,6 +8,7 @@ export const WIDGET_TITLES: Record<WidgetId, string> = {
   weather: "Weather",
   reminders: "Reminders",
   goals: "Goals",
+  tasks: "Tasks",
 };
 
 export function isWidgetId(value: unknown): value is WidgetId {

@@ -6,7 +6,8 @@
  * a time, so a read-modify-write can never overwrite another change.
  */
 
-export type DocumentName = "memory" | "profile" | "goals" | "protocols" | "settings" | "rules";
+export type DocumentName =
+  "memory" | "profile" | "goals" | "tasks" | "protocols" | "settings" | "rules";
 
 /** Thin wrapper over the `data_read` and `data_write` commands. */
 export interface DocumentBackend {

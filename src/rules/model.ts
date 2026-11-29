@@ -1,4 +1,5 @@
 import { InvalidInput } from "../data/records";
+import { USER_TOOL_PREFIX } from "../tools/names";
 
 /** Rule definitions are stored in the `rules` document. Shape is shared with the Rust scheduler. */
 export type Trigger =
@@ -28,14 +29,22 @@ export const RULE_EXCLUDED_TOOLS: readonly string[] = [
   // Rules run unattended: these act on the computer or look at the user.
   "app_macro",
   "camera_bus",
+  "code_helper",
   "computer_control",
   "native_ui",
   "screen_vision",
+  "self_edit",
   "terminal_agent",
+  "tool_creator",
   "vision_guardian",
   "visual_click",
   "whatsapp",
 ];
+
+/** Saved tools ask before each run, so they are excluded too, whatever their name. */
+export function isRuleExcluded(toolName: string): boolean {
+  return RULE_EXCLUDED_TOOLS.includes(toolName) || toolName.startsWith(USER_TOOL_PREFIX);
+}
 
 export const MAX_RULES = 50;
 export const MAX_RULE_NAME_CHARS = 60;
@@ -163,7 +172,7 @@ export function buildRule(
   }
   const name = text(input.name, "name", MAX_RULE_NAME_CHARS);
   const toolName = text(input.tool_name, "tool_name", 60);
-  if (RULE_EXCLUDED_TOOLS.includes(toolName)) {
+  if (isRuleExcluded(toolName)) {
     throw new InvalidInput(`The tool "${toolName}" cannot be run by a rule.`);
   }
   if (!options.knownTools.includes(toolName)) {

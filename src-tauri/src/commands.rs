@@ -9,12 +9,14 @@ use crate::audio::{AudioError, AudioEvents, AudioService, InputDeviceInfo};
 use crate::automation::{self, AutomationError, InputRequest, ScreenShot};
 use crate::data::{self, DataDir, DataError};
 use crate::files::{self, FilesError};
+use crate::hologram::{self, Hologram};
 use crate::legacy_import;
 use crate::platform::{
     self, AppInfo, FrontApp, PlatformError, PlatformInfo, PowerMode, PrivacyPane, ShellOutput,
     WindowAction, WindowInfo,
 };
 use crate::reminders::{self, Reminder, ReminderError, Reminders};
+use crate::sandbox::Sandbox;
 use crate::secrets::{self, SecretError};
 use crate::services::browser::{self, BrowserService};
 use crate::services::google_accounts::{AccountView, Connected, GoogleAccounts};
@@ -23,6 +25,8 @@ use crate::services::oauth::{self, OAuthError, Provider, TokenCache};
 use crate::services::system_stats::{self, ProcessSort, SystemStats};
 use crate::services::{telegram, youtube};
 use crate::shell::{self, ShortcutError, events};
+use crate::user_tools::{self, ToolDraft, UserTool, UserTools};
+use serde_json::Value;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -312,6 +316,8 @@ pub struct DialogLock(Arc<Mutex<()>>);
 /// Asks in a native dialog. It is opened by Rust so the webview cannot act
 /// without the user's answer. Blocks: never call it on the main thread.
 fn user_allows(app: &AppHandle, title: &str, message: &str) -> bool {
+    // It would stay above the dialog.
+    hologram::close(app);
     shell::show_main_window(app);
     app.dialog()
         .message(message)
@@ -384,6 +390,39 @@ pub async fn files_change(
     })
     .await
     .map_err(task_error)?
+}
+
+/* -------------------------------------------------------------- hologram */
+
+/// Shows HTML from the model in its own window. Refused while a question is
+/// open or an allowed action is running, which it would otherwise cover.
+#[tauri::command]
+pub async fn hologram_show(
+    app: AppHandle,
+    lock: State<'_, DialogLock>,
+    html: String,
+) -> Result<(), String> {
+    let lock = Arc::clone(&lock.0);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _no_question_open = lock.try_lock().map_err(|_| {
+            "JARVIS is waiting for the user to answer or finishing an action; try again after it"
+                .to_owned()
+        })?;
+        hologram::open(&app, html)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// For the hologram page.
+#[tauri::command]
+pub fn hologram_content(content: State<'_, Hologram>) -> Option<String> {
+    content.content()
+}
+
+#[tauri::command]
+pub async fn hologram_close(app: AppHandle) {
+    hologram::close(&app);
 }
 
 /* ------------------------------------------------------ computer control */
@@ -578,6 +617,8 @@ fn perform_input(
     before: Option<FrontApp>,
 ) -> Result<String, AutomationError> {
     let os = platform::current();
+    // The input must not land on it.
+    hologram::close(app);
     let window = app.get_webview_window("main");
     let was_visible = window
         .as_ref()
@@ -663,6 +704,127 @@ pub async fn shell_run(app: AppHandle, command: String) -> Result<ShellOutput, A
     .await
 }
 
+/// Runs a script in the sandbox. The caller must already have the user's yes.
+fn run_script(app: &AppHandle, code: &str, input: &Value) -> Result<String, AutomationError> {
+    app.state::<Sandbox>()
+        .run(code, input)
+        .map_err(|error| AutomationError::Invalid(error.to_string()))
+}
+
+/// Runs code the model just wrote, once.
+#[tauri::command]
+pub async fn script_run(
+    app: AppHandle,
+    code: String,
+    input: Value,
+) -> Result<String, AutomationError> {
+    blocking(move || {
+        automation::reviewable(&code, "script")?;
+        let shown = user_tools::reviewable_input(&input)?;
+        with_consent(
+            &app,
+            "JARVIS wants to run a script it wrote",
+            || {
+                let summary = format!(
+                    "It cannot reach your files, the network or other apps. Its result goes to JARVIS.\n\nInput: {shown}\n\nCode:\n{code}"
+                );
+                Ok((summary, ()))
+            },
+            |()| run_script(&app, &code, &input),
+        )
+    })
+    .await
+}
+
+/// Only reads, so it does not ask.
+#[tauri::command]
+pub async fn user_tool_list(app: AppHandle) -> Result<Vec<UserTool>, AutomationError> {
+    blocking(move || app.state::<UserTools>().list()).await
+}
+
+/// Saves a new tool, or a new version of one, after the user has read it.
+#[tauri::command]
+pub async fn user_tool_save(
+    app: AppHandle,
+    tool: ToolDraft,
+    replace: bool,
+) -> Result<(), AutomationError> {
+    blocking(move || {
+        with_consent(
+            &app,
+            "JARVIS wants to save a tool it wrote",
+            || {
+                app.state::<UserTools>().check_save(&tool, replace)?;
+                let change = if replace {
+                    "This REPLACES the saved version of"
+                } else {
+                    "New tool"
+                };
+                let summary = format!(
+                    "{change} {}. JARVIS asks again before each run. It cannot reach your files, the network or other apps.\n\nDescription: {}\n\nParameters:\n{}\n\nCode:\n{}",
+                    tool.name,
+                    tool.description,
+                    tool.parameters.summary(),
+                    tool.code
+                );
+                Ok((summary, tool))
+            },
+            |tool| {
+                app.state::<UserTools>()
+                    .save(tool, replace, reminders::now_ms())
+            },
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn user_tool_remove(app: AppHandle, name: String) -> Result<(), AutomationError> {
+    blocking(move || {
+        with_consent(
+            &app,
+            "Remove a saved tool",
+            || {
+                let tool = app.state::<UserTools>().get(&name)?;
+                let summary = format!(
+                    "Remove {}? This cannot be undone.\n\nDescription: {}",
+                    tool.name, tool.description
+                );
+                Ok((summary, ()))
+            },
+            |()| app.state::<UserTools>().remove(&name),
+        )
+    })
+    .await
+}
+
+/// Runs a saved tool. The code comes from the saved file, never from the
+/// webview, and is read under the same lock as the question.
+#[tauri::command]
+pub async fn user_tool_run(
+    app: AppHandle,
+    name: String,
+    input: Value,
+) -> Result<String, AutomationError> {
+    blocking(move || {
+        let shown = user_tools::reviewable_input(&input)?;
+        with_consent(
+            &app,
+            "JARVIS wants to run a saved tool",
+            || {
+                let tool = app.state::<UserTools>().get(&name)?;
+                let summary = format!(
+                    "Run {}?\n\nDescription: {}\n\nInput: {shown}",
+                    tool.name, tool.description
+                );
+                Ok((summary, tool))
+            },
+            |tool| run_script(&app, &tool.code, &input),
+        )
+    })
+    .await
+}
+
 /// Opens the chat with the text filled in and presses Return, only if
 /// WhatsApp is the app in front. `false`: the draft is open but not sent.
 #[tauri::command]
@@ -725,6 +887,10 @@ pub async fn screen_capture(
 ) -> Result<ScreenShot, AutomationError> {
     blocking(move || {
         let os = platform::current();
+        if hide_self {
+            // Text in it must not be taken for something on the screen.
+            hologram::close(&app);
+        }
         let window = app
             .get_webview_window("main")
             .filter(|w| hide_self && w.is_visible().unwrap_or(false));

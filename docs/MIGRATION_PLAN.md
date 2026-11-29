@@ -131,11 +131,11 @@ Out of scope for v1: reading system notifications (macOS has no public API for i
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------- |
 | **0. Setup**                      | Repository, Tauri v2 + Vite + TypeScript, platform layer with Windows reporting Unsupported, tool registry, CI for macOS + Windows, legacy tool inventory                                                            | 2–3 days    | **Done**                                        |
 | **1. Proof of concept**           | Transparent orb window, tray, global shortcut, microphone in Rust → Gemini Live → playback, "Hey JARVIS", permissions onboarding, `open_app`, `weather_report`. **Measure RAM, CPU and voice latency on a real Mac** | 3–5 days    | **Code done**: awaiting test on a Mac           |
-| **2. Core**                       | Memory, protocols, profile, goals, reminders, scheduler, real rules engine, settings, voices, widgets, import of legacy `config/api_keys.json` into the Keychain                                                     | 1–1.5 weeks | **In progress**: see section 10                 |
+| **2. Core**                       | Memory, protocols, profile, goals, reminders, scheduler, real rules engine, settings, voices, widgets, import of legacy `config/api_keys.json` into the Keychain                                                     | 1–1.5 weeks | **Code done**: awaiting test on a Mac           |
 | **3. Platform-independent tools** | Weather, YouTube, Spotify, web search, files and organizer, documents, Telegram, OpenRouter/DeepSeek, browser (`chromiumoxide`), Gmail, Calendar, morning brief                                                      | 1 week      | **Code done**: awaiting test with real accounts |
 | **4. macOS integration**          | Everything in section 5                                                                                                                                                                                              | 1.5 weeks   | **Code done**: awaiting test on a Mac           |
 | **5. Vision and gestures**        | `screen_vision`, `vision_guardian`, `visual_click` (OCR), camera, MediaPipe gestures                                                                                                                                 | 1 week      | **Code done**: awaiting test on a Mac           |
-| **6. Safe self-programming**      | `code_helper`, `auto_programmer`, `tool_creator` and `self_edit`: generated JavaScript runs in `rquickjs`, with a restricted capability API and user confirmation. See section 14                                    | 1 week      |                                                 |
+| **6. Safe self-programming**      | `code_helper` (which absorbs `auto_programmer`), `tool_creator` and `self_edit`: generated JavaScript runs in `rquickjs`, with no access to the computer, and asks the user first. See section 14                    | 1 week      | **Code done**: awaiting test on a Mac           |
 | **7. macOS distribution**         | Universal `.dmg`, code signing and notarization (Apple Developer account), Info.plist, auto-updates                                                                                                                  | 2–3 days    |                                                 |
 | **8. Windows**                    | `platform/windows.rs` (PowerShell, UI Automation, `enigo`), MSI/NSIS installer, Insert as default shortcut, UI testing on WebView2                                                                                   | 1.5–2 weeks |                                                 |
 
@@ -211,7 +211,22 @@ Widgets (block 4): clock, weather, reminders and goals, shown below the orb in t
 
 Automation (block 5): `rules_engine` holds rules in the `rules` document. Phrase rules use Gemini's input transcription, matched per user turn, each rule at most once per turn. Schedule rules are checked every 15 seconds by the Rust scheduler, which emits `rule:due`; the webview runs the action and sets the next time. A schedule missed by more than two minutes is skipped, not run late, and rules due while JARVIS was closed are advanced without running. Rules cannot run `shutdown_jarvis` or `rules_engine`. Creating a rule always asks for confirmation in the window.
 
-Still open in phase 2: `agent_task` (priority task queue) and `show_hologram` (HTML or URL in an overlay). Each tool's status is in [legacy-tool-inventory.md](legacy-tool-inventory.md).
+**Tasks**: `agent_task` was redesigned. Legacy kept a priority queue of work for the agent; running tools unattended would skip the user's confirmation, so it is now a to-do list that nothing runs. Tasks have a priority and an optional due date, live in the `tasks` document, and appear in a Tasks widget and in the morning brief. At most 100; when full, the oldest finished one is dropped.
+
+**Hologram**: `show_hologram` shows HTML from the model in a separate window that stays above others. The HTML is untrusted:
+
+- `src/hologram/sanitize.ts` keeps only listed elements and attributes. Scripts, links, forms, refresh tags and remote sources are removed.
+- The frame is sandboxed with no permissions, and has a CSP without network access, on top of the app's CSP, which it does not change.
+- A fixed label outside the frame says the content was generated.
+- The window has no capability file, and the backend lets it call only `hologram_content` and `hologram_close`. The capability alone would not be enough: Tauri lets any local window call the app's own commands.
+- Because it stays on top, Rust closes it before every native dialog, before mouse and keyboard input and before screenshots that hide JARVIS (used by `visual_click`), and refuses to open it while the dialog lock is held. The webview closes it when it asks a question in the main window, and does not open it while one is waiting.
+- Web addresses are never loaded in it: `open_url` uses the user's browser. Only `http` and `https`.
+
+It has a normal title bar, not the transparent frame first proposed: dragging a window without one needs a capability, which this window does not get.
+
+Rules may run both tools; Telegram may run neither. Each tool's status is in [legacy-tool-inventory.md](legacy-tool-inventory.md).
+
+Verified in headless Chrome with the built page and the app's CSP: hostile HTML (scripts, a refresh tag, links, forms, remote images, CSS and SVG references) made no request to a local server, and Close and Escape asked to close the window. The CSP blocked two CSS addresses that the sanitizer leaves in place. WebKit, the real window and the dialog interplay are not verified.
 
 Known issues:
 
@@ -219,7 +234,7 @@ Known issues:
 
 ## 11. Phase 3 notes
 
-All the phase 3 tools are implemented. Weather was already ported in phase 1. Phase 2 still has `agent_task` and `show_hologram` open.
+All the phase 3 tools are implemented. Weather was already ported in phase 1.
 
 How the sensitive parts work:
 
@@ -235,7 +250,7 @@ Verified on a Mac with automated tests: a real YouTube search and a real headles
 
 Known limitations:
 
-- **Prompt injection**: email, web pages, files and search results reach the model. It is told to treat them as information, and sending or changing anything needs confirmation. Reading does not, and some tools send data out without asking (`openrouter_agent`, web addresses opened by `browser_control` or `youtube_video`). Text that tricks the model could use those to leak something it has read.
+- **Prompt injection**: email, web pages, files and search results reach the model. It is told to treat them as information, and sending or changing anything needs confirmation. Reading does not, and some tools send data out without asking (`openrouter_agent`, web addresses opened by `browser_control`, `youtube_video` or `show_hologram`). Text that tricks the model could use those to leak something it has read.
 - The wake-word, voice and `googleSearch` combination has not been checked against the live API.
 - `system_monitor` does not report the battery. Moving files to the Trash is implemented on macOS only.
 - The Rust build on Windows has not been checked with the new dependencies; CI will show it.
@@ -270,47 +285,19 @@ New tools: `screen_vision` (also replaces `screen_process`), `visual_click`, `vi
 
 Verified in headless Chrome with the app's CSP: OCR read an English and Spanish test picture, and MediaPipe loaded the gesture model and processed a frame, without violations. WKWebView, the camera and real gestures are not verified.
 
-## 14. Phase 6 design
+## 14. Phase 6 notes
 
-Not implemented yet. These points should be settled before writing code.
+New tools: `code_helper` (replaces legacy `code_helper` and `auto_programmer`), `tool_creator` and `self_edit`.
 
-**Scope.** `code_helper`, `tool_creator`, `auto_programmer` and `self_edit`. `self_edit` changes only user-created tool scripts and settings, never the app's source.
+- **Sandbox** (`sandbox/mod.rs`): each run gets a new QuickJS engine with 16 MiB of memory, a 512 KiB stack, 2 seconds and 4000 characters of output. No modules, files, network, timers, async code or other tools. A script gets `args`, may call `console.log` and returns a value.
+- **Time limit**: the engine does not interrupt some of its own built-in loops (`reverse`, `sort`, `join`, `shift` and `copyWithin` on huge arrays did not stop). A script therefore runs on its own thread, and the caller stops waiting after 3 seconds, so the dialog lock is released. A thread cannot be killed: that one keeps a CPU core busy until it ends or JARVIS quits, and no other script runs meanwhile. Running scripts in a separate process would make them killable.
+- **Confirmation** is in Rust (`with_consent`). Running new code, running a saved tool, saving a new version and removing a tool each ask, and what was allowed goes to `actions.log`. The question shows the code when it is run once or saved; running a saved tool shows its name, description and input.
+- **Review limits**: code is at most 1000 characters and 20 lines. Descriptions and parameter texts are single lines, so they cannot imitate another part of the question. A script's input is at most 300 characters. If longer scripts are needed, Rust needs a read-only review window; do not raise the limit of the native dialog.
+- **Saved tools** (`user_tools.rs`): at most 20, in `user-tools.json`, which only Rust writes. Running one reads the code from that file, so the webview cannot swap it. A file with a tool that could not have been shown to the user is refused.
+- **Names** have the prefix `custom_`. The planned `user_` would have collided with the built-in `user_profile`.
+- **Next conversation**: Gemini fixes the tool list when a session opens, so a new tool is offered from the next one.
+- **Settings**: `self_edit` can change only the voice, the weather city and the silence timeout. That confirmation is in the window, not in a Rust dialog, because the webview writes `settings`. Do not add settings that affect privacy or security. A voice or timeout change restarts the voice session.
+- **Rules and Telegram**: the three tools and every `custom_` tool are excluded from both.
+- **CSP**: unchanged. Scripts run in Rust.
 
-**Sandbox** (`src-tauri/src/sandbox/`):
-
-- `rquickjs` is a new dependency. CI must show that it builds on macOS and Windows.
-- Each run has limits on memory, stack, time (interrupt handler) and output size.
-- No module loading and no `std` or `os` modules.
-- Scripts see only an explicit, minimal `jarvis` object. Start with arguments in and a result out.
-- Scripts cannot call other tools. Allowing it later would require each such call to ask for its own confirmation.
-- Script output reaches the model, so it is treated as information, not as instructions.
-
-**Confirmation.**
-
-- Saving a script and running generated code happen in Rust through `with_consent` (`commands.rs`), so the webview cannot skip the question. What was allowed goes to `actions.log`.
-- Generated code asks before it runs, including saved user tools. This follows the rule in `CLAUDE.md`.
-- The dialog shows a summary and the code, or the change for an edit. The summary comes from the model, so the code is what the user approves.
-- Proposed: limit scripts to what `reviewable` (`automation.rs`) accepts, currently 1000 characters and 20 lines. If that is too small, Rust needs a read-only review window; do not raise the limit of the native dialog.
-- The dialog lock is held while the script runs, so the time limit must be short. The voice session closes if a tool takes more than 100 seconds.
-
-**Storage.**
-
-- User tools live in a new `user-tools.json` that only Rust writes, as with `google-accounts.json`. It is not added to `DocumentName`, so the webview cannot save a script without the dialog.
-- The `settings` document keeps the webview as its single writer. `self_edit` changes to settings go through `DocumentStore.update`, with an allowlist of the keys it may change and a confirmation.
-- The user can list and delete their tools in Settings. Names and code are rendered with DOM calls, never as HTML.
-
-**Registry.**
-
-- User tool names have a `user_` prefix, so they cannot replace a built-in tool.
-- Parameters are validated against the `JsonSchema` subset in `src/tools/types.ts`.
-- Decide whether a new tool is offered in the current voice session or from the next one. Proposed: the next one.
-- Limit the number of user tools and the length of their descriptions, which are sent to the model.
-
-**Rules and Telegram.**
-
-- Add the four tools to `RULE_EXCLUDED_TOOLS`. Also exclude every `user_` tool, which needs a prefix check because the list holds fixed names. Rules run unattended and each run asks.
-- Keep all of them out of `REMOTE_TOOLS`.
-
-**Tests.** `cargo test sandbox::` for the limits and the API, Vitest for registering user tools and for the rule exclusions, and a section in [TESTING_ON_MAC.md](TESTING_ON_MAC.md) for the real dialogs.
-
-**Estimate.** 1 week if scripts fit the native dialog. A review window would add a few days.
+Verified with automated tests on a Mac: the sandbox limits, the validation and storage of saved tools, and the tools with a fake backend. The native dialogs, the Settings list and a voice session are not verified; see [TESTING_ON_MAC.md](TESTING_ON_MAC.md). The Windows build with `rquickjs` has not been checked; CI will show it.

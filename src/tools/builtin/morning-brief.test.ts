@@ -11,6 +11,7 @@ describe("morning_brief", () => {
     expect(result.output).toMatch(/Unread email:\nNot available/);
     expect(result.output).toContain("No reminders left today.");
     expect(result.output).toContain("No goals.");
+    expect(result.output).toContain("Tasks:\nNo unfinished tasks.");
   });
 
   it("names the account that could not be read and keeps the others", async () => {
